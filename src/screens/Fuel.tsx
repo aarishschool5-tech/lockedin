@@ -72,16 +72,31 @@ export default function Fuel() {
 
         {MEALS.map((m) => {
           const items = entries.filter((e) => e.meal === m)
-          const kcal = items.reduce((a, b) => a + b.kcal, 0)
+          const mt = items.reduce((a, b) => ({ kcal: a.kcal + b.kcal, p: a.p + b.p, c: a.c + b.c, f: a.f + b.f }), { kcal: 0, p: 0, c: 0, f: 0 })
           return (
             <Card key={m} className="!p-3">
               <div className="flex items-center justify-between">
                 <div className="font-black text-lg">{m}</div>
                 <div className="flex items-center gap-2">
-                  <span className="text-xs text-mute num">{Math.round(kcal)} kcal</span>
+                  {items.length === 0 && <span className="text-xs text-mute">Nothing logged</span>}
                   <button onClick={() => setAdding(m)} className="h-8 w-8 rounded-lg btn-primary grid place-items-center active:scale-90 transition cursor-pointer" aria-label={`Add to ${m}`}><Icon name="plus" size={18} stroke={3} /></button>
                 </div>
               </div>
+              {items.length > 0 && (
+                <div className="mt-3 grid grid-cols-4 gap-1.5">
+                  {([
+                    ['Calories', Math.round(mt.kcal), '', 'text-white'],
+                    ['Protein', Math.round(mt.p), 'g', 'text-[#4da3ff]'],
+                    ['Carbs', Math.round(mt.c), 'g', 'text-[#9dd0ff]'],
+                    ['Fat', Math.round(mt.f), 'g', 'text-[#6f9dff]'],
+                  ] as const).map(([l, v, u, col]) => (
+                    <div key={l} className="rounded-xl bg-white/[.04] border border-white/[.06] px-2 py-2 text-center">
+                      <div className={`text-lg font-black num leading-none ${col}`}>{v}<span className="text-xs font-bold">{u}</span></div>
+                      <div className="text-[11px] text-mute mt-1">{l}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
               {items.length > 0 && (
                 <div className="mt-2 divide-y divide-line">
                   {items.map((it) => (
