@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../lib/store'
+import { RenameExercise } from '../components/RenameExercise'
 import { useNav, Btn, Card, ScreenHeader, Confetti, Label, PhonePortal } from '../components/ui'
 import { Icon } from '../components/Icon'
 import NumField from '../components/NumField'
@@ -39,6 +40,7 @@ export default function WorkoutLogger() {
   const [summary, setSummary] = useState<Summary | null>(null)
   const [confirmCancel, setConfirmCancel] = useState(false)
   const [nameErr, setNameErr] = useState(false)
+  const [renaming, setRenaming] = useState<string | null>(null)
   const nameRef = useRef<HTMLInputElement>(null)
 
   const restLeft = restEnd ? Math.ceil((restEnd - now) / 1000) : 0
@@ -121,6 +123,7 @@ export default function WorkoutLogger() {
         onBack={nav.pop}
         right={<Btn size="sm" onClick={finish}>Finish</Btn>}
       />
+      <RenameExercise exId={renaming} onClose={() => setRenaming(null)} />
 
       <div className="px-4 pt-4 space-y-3">
         {a.exercises.length === 0 && (
@@ -133,7 +136,10 @@ export default function WorkoutLogger() {
             <Card key={e.exId + ei} className="!p-3">
               <div className="flex items-start justify-between mb-2">
                 <div>
-                  <div className="font-black text-base">{exName(s, e.exId)}</div>
+                  <button onClick={() => setRenaming(e.exId)} className="font-black text-base text-left flex items-center gap-1.5 cursor-pointer group" aria-label={`Rename ${exName(s, e.exId)}`}>
+                    {exName(s, e.exId)}
+                    <Icon name="edit" size={13} className="text-zinc-600 group-hover:text-zinc-300" />
+                  </button>
                   <div className="text-[11px] text-mute">
                     {info?.muscle}
                     {last ? ` · last ${fmtDate(last.date)}` : ' · first time 🆕'}

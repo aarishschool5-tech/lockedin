@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '../lib/store'
+import { RenameExercise } from '../components/RenameExercise'
 import { useNav, Card, Btn, ScreenHeader, Label, Input, Toggle } from '../components/ui'
 import { Icon } from '../components/Icon'
 import ExercisePicker from '../components/ExercisePicker'
@@ -137,6 +138,7 @@ export function SplitEditor() {
   const [stage, setStage] = useState<'templates' | 'days'>(sch.template === 'None' ? 'templates' : 'days')
   const [open, setOpen] = useState<number | null>(dayIdx(todayStr()))
   const [picker, setPicker] = useState<number | null>(null)
+  const [renaming, setRenaming] = useState<string | null>(null)
 
   const applyTpl = (t: string) => {
     const days = t === 'Custom' ? DAY_NAMES.map(() => ({ label: 'Rest', exIds: [] })) : TEMPLATES[t].map((d) => ({ ...d, exIds: [...d.exIds] }))
@@ -223,6 +225,9 @@ export function SplitEditor() {
                                 <div key={id} className="flex items-center gap-2 rounded-xl bg-card2 px-3 py-2.5">
                                   <span className="text-xs text-mute w-4 font-bold">{k + 1}</span>
                                   <span className="flex-1 text-sm font-semibold">{exName(s, id)}</span>
+                                  <button className="text-zinc-600 hover:text-white cursor-pointer p-1" onClick={() => setRenaming(id)} aria-label={`Rename ${exName(s, id)}`}>
+                                    <Icon name="edit" size={14} />
+                                  </button>
                                   <button className="text-zinc-600 hover:text-bad cursor-pointer" onClick={() => updDay(i, { exIds: d.exIds.filter((x) => x !== id) })} aria-label="Remove">
                                     <Icon name="x" size={16} />
                                   </button>
@@ -249,6 +254,7 @@ export function SplitEditor() {
         exclude={picker !== null ? sch.days[picker].exIds : []}
         onPick={(id) => picker !== null && updDay(picker, { exIds: [...sch.days[picker].exIds, id] })}
       />
+      <RenameExercise exId={renaming} onClose={() => setRenaming(null)} />
     </div>
   )
 }

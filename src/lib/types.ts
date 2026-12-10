@@ -162,6 +162,10 @@ export interface ActiveWorkout {
 
 export interface State {
   version: number
+  /** your own names for built-in exercises, by id */
+  exerciseNames?: Record<string, string>
+  /** friends' custom exercises, so their workouts show real names */
+  sharedExercises?: Exercise[]
   meId: string
   people: Record<string, Person>
   friendIds: string[]

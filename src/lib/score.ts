@@ -415,9 +415,32 @@ export function exerciseHistory(s: State, id: string, exId: string) {
 }
 
 export const exName = (s: State, exId: string) =>
-  EXERCISES.find((e) => e.id === exId)?.name ?? s.customExercises.find((e) => e.id === exId)?.name ?? exId
+  s.exerciseNames?.[exId] ??
+  s.customExercises.find((e) => e.id === exId)?.name ??
+  EXERCISES.find((e) => e.id === exId)?.name ??
+  s.sharedExercises?.find((e) => e.id === exId)?.name ??
+  exId
 
-export const allExercises = (s: State) => [...EXERCISES, ...s.customExercises]
+/** The original built-in name, if this is a built-in exercise */
+export const builtInName = (exId: string) => EXERCISES.find((e) => e.id === exId)?.name
+
+export const allExercises = (s: State) => [
+  ...EXERCISES.map((e) => (s.exerciseNames?.[e.id] ? { ...e, name: s.exerciseNames[e.id] } : e)),
+  ...s.customExercises,
+]
+
+/** Rename any exercise. Built-ins keep their id (so history and PRs stay linked); an empty name resets a built-in. */
+export function renameExercise(s: State, exId: string, name: string): State {
+  const n = name.trim()
+  if (s.customExercises.some((e) => e.id === exId)) {
+    if (!n) return s
+    return { ...s, customExercises: s.customExercises.map((e) => (e.id === exId ? { ...e, name: n } : e)) }
+  }
+  const names = { ...(s.exerciseNames ?? {}) }
+  if (!n || n === builtInName(exId)) delete names[exId]
+  else names[exId] = n
+  return { ...s, exerciseNames: names }
+}
 
 /* ---------------- battles ---------------- */
 

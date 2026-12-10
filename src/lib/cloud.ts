@@ -107,6 +107,8 @@ export async function loadAccount(uid: string, prev?: State | null): Promise<Sta
   const workouts: Workout[] = []
   let manualPRs: State['manualPRs'] = []
   let customExercises: State['customExercises'] = []
+  let exerciseNames: Record<string, string> = {}
+  const sharedExercises: State['customExercises'] = []
   for (const t of trQ.data ?? []) {
     const d = t.data ?? {}
     schedules[t.user_id] = d.schedule ?? DEFAULT_SCHEDULE()
@@ -114,7 +116,8 @@ export async function loadAccount(uid: string, prev?: State | null): Promise<Sta
     if (t.user_id === uid) {
       manualPRs = d.manualPRs ?? []
       customExercises = d.customExercises ?? []
-    }
+      exerciseNames = d.exerciseNames ?? {}
+    } else sharedExercises.push(...((d.customExercises ?? []) as State['customExercises']))
   }
   for (const id of idList) if (!schedules[id]) schedules[id] = DEFAULT_SCHEDULE()
   const weights: WeightEntry[] = (bodyQ.data ?? []).flatMap((b) => (b.data?.weights ?? []) as WeightEntry[])
@@ -152,6 +155,8 @@ export async function loadAccount(uid: string, prev?: State | null): Promise<Sta
     weights,
     foods,
     customExercises,
+    exerciseNames,
+    sharedExercises,
     savedFoods: priv.savedFoods ?? [],
     battles,
     groups,
@@ -180,8 +185,8 @@ export async function pushChanges(base: State, next: State) {
     jobs.push(c.from('profiles').update({ name: pb.name, avatar: pb.avatar, color: pb.color, photo: pb.photo ?? null, tagline: pb.tagline, privacy: next.settings.privacy, updated_at: now }).eq('id', uid))
     upsert('details', detailsOf(pb))
   }
-  if (base.workouts !== next.workouts || base.schedules[uid] !== next.schedules[uid] || base.customExercises !== next.customExercises || base.manualPRs !== next.manualPRs) {
-    upsert('training', { workouts: mine(next.workouts, uid), schedule: next.schedules[uid], customExercises: next.customExercises, manualPRs: next.manualPRs })
+  if (base.workouts !== next.workouts || base.schedules[uid] !== next.schedules[uid] || base.customExercises !== next.customExercises || base.manualPRs !== next.manualPRs || base.exerciseNames !== next.exerciseNames) {
+    upsert('training', { workouts: mine(next.workouts, uid), schedule: next.schedules[uid], customExercises: next.customExercises, manualPRs: next.manualPRs, exerciseNames: next.exerciseNames ?? {} })
   }
   if (base.weights !== next.weights) upsert('body', { weights: mine(next.weights, uid) })
   if (base.foods !== next.foods) upsert('nutrition', { foods: mine(next.foods, uid) })
@@ -242,7 +247,7 @@ export async function createProfile(uid: string, p: { username: string; name: st
     c.from('training').upsert({
       user_id: uid, updated_at: now,
       data: carry
-        ? { workouts: re(carry.workouts), schedule: carry.schedules[carry.meId], customExercises: carry.customExercises, manualPRs: carry.manualPRs }
+        ? { workouts: re(carry.workouts), schedule: carry.schedules[carry.meId], customExercises: carry.customExercises, manualPRs: carry.manualPRs, exerciseNames: carry.exerciseNames ?? {} }
         : { workouts: [], schedule: DEFAULT_SCHEDULE(), customExercises: [], manualPRs: [] },
     }),
     c.from('body').upsert({ user_id: uid, updated_at: now, data: { weights: re(carry?.weights) } }),
