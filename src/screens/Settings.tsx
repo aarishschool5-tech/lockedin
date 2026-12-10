@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { useStore } from '../lib/store'
 import { deleteAccount, sb } from '../lib/cloud'
 import { newVersionAvailable, reloadApp } from '../lib/updates'
+import { splitName } from './Train'
 import { useNav, ScreenHeader, Toggle, Segmented, Btn, Input } from '../components/ui'
 import { Icon } from '../components/Icon'
 
@@ -67,7 +68,7 @@ export default function Settings() {
         <Section title="Account">
           <Row label="Profile" sub="Photo, name, friends" onClick={() => nav.push({ kind: 'profile' })} />
           <Row label="Body & goal" sub="Height, weight, goal, activity level" onClick={() => nav.push({ kind: 'bodyGoal' })} />
-          <Row label="Training split" sub={s.schedules[s.meId].template === 'None' ? 'Not set up' : s.schedules[s.meId].template} onClick={() => nav.push({ kind: 'splitEditor' })} />
+          <Row label="Training split" sub={s.schedules[s.meId].template === 'None' ? 'Not set up' : splitName(s.schedules[s.meId])} onClick={() => nav.push({ kind: 'splitEditor' })} />
         </Section>
 
         <Section title="Preferences">

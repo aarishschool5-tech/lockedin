@@ -6,7 +6,8 @@ import { ResponsiveContainer, PieChart, Pie, Cell } from 'recharts'
 import { AVATARS, MOCK_DISCOVER } from '../lib/data'
 import { weightOn, targetsFor, computeScore } from '../lib/score'
 import { roundW, fromDisp } from '../lib/util'
-import { pickImage, readImage } from '../lib/image'
+import { pickImage } from '../lib/image'
+import { PhotoCropper } from '../components/PhotoCropper'
 import type { Person } from '../lib/types'
 import { acceptRequest, listRequests, removeFriendship, searchUsers, sendRequest, type FriendRequest } from '../lib/cloud'
 
@@ -18,15 +19,16 @@ export default function Profile() {
   const [emojiOpen, setEmojiOpen] = useState(false)
   const updMe = (patch: Partial<Person>) => set((x) => ({ ...x, people: { ...x.people, [x.meId]: { ...x.people[x.meId], ...patch } } }))
 
+  const [cropFile, setCropFile] = useState<File | null>(null)
   const upload = async () => {
     const f = await pickImage()
-    if (!f) return
-    try {
-      updMe({ photo: await readImage(f, 320, 0.85, true) })
-      toast('Profile photo updated')
-    } catch {
-      toast("Couldn't read that image")
-    }
+    if (f) setCropFile(f)
+  }
+  const cropped = (url: string | null) => {
+    setCropFile(null)
+    if (!url) return
+    updMe({ photo: url })
+    toast('Profile photo updated')
   }
 
   return (
@@ -90,6 +92,7 @@ export default function Profile() {
         </div>
       </div>
       <AddFriend open={addOpen} onClose={() => setAddOpen(false)} />
+      {cropFile && <PhotoCropper file={cropFile} onDone={cropped} />}
     </div>
   )
 }

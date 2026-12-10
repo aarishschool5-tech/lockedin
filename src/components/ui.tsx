@@ -24,6 +24,7 @@ export type Overlay =
   | { kind: 'bodyGoal' }
   | { kind: 'history' }
   | { kind: 'splitEditor' }
+  | { kind: 'importWorkout' }
 
 interface NavCtx {
   tab: Tab

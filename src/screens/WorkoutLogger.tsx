@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../lib/store'
 import { useNav, Btn, Card, ScreenHeader, Confetti, Label, PhonePortal } from '../components/ui'
 import { Icon } from '../components/Icon'
@@ -38,6 +38,8 @@ export default function WorkoutLogger() {
   const [burst, setBurst] = useState<string | null>(null)
   const [summary, setSummary] = useState<Summary | null>(null)
   const [confirmCancel, setConfirmCancel] = useState(false)
+  const [nameErr, setNameErr] = useState(false)
+  const nameRef = useRef<HTMLInputElement>(null)
 
   const restLeft = restEnd ? Math.ceil((restEnd - now) / 1000) : 0
   useEffect(() => {
@@ -72,12 +74,18 @@ export default function WorkoutLogger() {
   const vol = a.exercises.reduce((v, e) => v + e.sets.filter((x) => x.done).reduce((q, x) => q + x.w * x.r, 0), 0)
 
   const finish = () => {
+    if (!a.name.trim()) {
+      setNameErr(true)
+      nameRef.current?.focus()
+      toast('Give your workout a name first')
+      return
+    }
     if (!doneSets) {
       toast('Log at least one set first')
       return
     }
     const before = computeScore(s, s.meId).total
-    const r = finishWorkout(s)
+    const r = finishWorkout({ ...s, activeWorkout: { ...a, name: a.name.trim() } })
     if (!r.workout) return
     const after = computeScore(r.s, s.meId).total
     set(() => r.s)
@@ -88,7 +96,26 @@ export default function WorkoutLogger() {
     <div className="pb-40">
       <ScreenHeader
         title={
-          <input value={a.name} onChange={(e) => upd((w) => ({ ...w, name: e.target.value }))} className="bg-transparent outline-none w-full uppercase italic font-black" />
+          <div className={`flex items-center gap-1.5 -ml-1 pl-1 pr-1 rounded-lg border-b-2 transition ${nameErr ? 'border-bad' : 'border-white/15 focus-within:border-accent'}`}>
+            <input
+              ref={nameRef}
+              value={a.name}
+              maxLength={40}
+              aria-label="Workout name"
+              placeholder="Name your workout"
+              enterKeyHint="done"
+              onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+              onChange={(e) => { setNameErr(false); upd((w) => ({ ...w, name: e.target.value })) }}
+              className="bg-transparent outline-none w-full min-w-0 uppercase italic font-black placeholder:normal-case placeholder:not-italic placeholder:font-semibold placeholder:text-zinc-500"
+            />
+            {a.name ? (
+              <button aria-label="Clear name" onClick={() => { upd((w) => ({ ...w, name: '' })); nameRef.current?.focus() }} className="h-7 w-7 shrink-0 grid place-items-center rounded-full bg-white/[.08] text-zinc-300 hover:bg-white/15 cursor-pointer">
+                <Icon name="x" size={14} stroke={2.5} />
+              </button>
+            ) : (
+              <Icon name="edit" size={16} className="shrink-0 text-zinc-500" />
+            )}
+          </div>
         }
         sub={<span className="num">⏱ {mmss(elapsed)} · {doneSets} sets · {fmtVol(vol, u)}</span>}
         onBack={nav.pop}

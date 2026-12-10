@@ -56,7 +56,7 @@ export default function Train() {
               <div className="flex items-start justify-between mb-4">
                 <div>
                   <Label>Your split</Label>
-                  <div className="text-2xl font-black italic uppercase -mt-1">{sch.template === 'Custom' ? 'Custom split' : sch.template}</div>
+                  <div className="text-2xl font-black italic uppercase -mt-1">{splitName(sch)}</div>
                 </div>
                 <button onClick={() => nav.push({ kind: 'splitEditor' })} className="flex items-center gap-1.5 rounded-full bg-card2 border border-line px-3 py-1.5 text-xs font-semibold hover:text-white text-zinc-300 cursor-pointer">
                   <Icon name="edit" size={13} /> Edit split
@@ -127,6 +127,9 @@ export default function Train() {
 
 /* ---------------- split editor ---------------- */
 
+export const splitName = (sch: { template: string; name?: string }) =>
+  sch.name?.trim() || (sch.template === 'Custom' ? 'Custom split' : sch.template)
+
 export function SplitEditor() {
   const { s, set, toast } = useStore()
   const nav = useNav()
@@ -170,6 +173,10 @@ export function SplitEditor() {
                 </div>
               </button>
             ))}
+            <button onClick={() => nav.push({ kind: 'importWorkout' })} className="w-full text-left rounded-2xl border border-accent/40 bg-accent/[.06] p-4 hover:border-accent cursor-pointer">
+              <div className="font-black text-lg flex items-center gap-2"><Icon name="upload" size={18} className="text-accent" /> Import from a doc</div>
+              <div className="text-sm text-mute">Paste your program or upload a file. We'll fill in the days and exercises.</div>
+            </button>
             <button onClick={() => applyTpl('Custom')} className="w-full text-left rounded-2xl border border-dashed border-zinc-700 p-4 hover:border-accent cursor-pointer">
               <div className="font-black text-lg">Build my own</div>
               <div className="text-sm text-mute">Start from a blank week.</div>
@@ -177,6 +184,19 @@ export function SplitEditor() {
           </>
         ) : (
           <>
+            <div>
+              <Label>Split name</Label>
+              <Input
+                value={sch.name ?? ''}
+                maxLength={30}
+                placeholder={sch.template === 'Custom' ? 'e.g. Summer Shred' : sch.template.replace(' (edited)', '')}
+                onChange={(e) => set((x) => ({ ...x, schedules: { ...x.schedules, [x.meId]: { ...x.schedules[x.meId], name: e.target.value } } }))}
+                className="!font-black"
+              />
+            </div>
+            <Btn variant="dark" className="w-full" onClick={() => nav.push({ kind: 'importWorkout' })}>
+              <span className="flex items-center justify-center gap-2"><Icon name="upload" size={16} /> Import from a doc</span>
+            </Btn>
             <div className="space-y-2">
               {sch.days.map((d, i) => {
                 const rest = d.label === 'Rest'
@@ -197,7 +217,7 @@ export function SplitEditor() {
                         </div>
                         {!rest && (
                           <>
-                            <Input value={d.label} onChange={(e) => updDay(i, { label: e.target.value || 'Workout' })} className="!font-black mb-2" />
+                            <Input value={d.label} placeholder="Name this day (e.g. Push)" onChange={(e) => updDay(i, { label: e.target.value })} onBlur={() => !d.label.trim() && updDay(i, { label: 'Workout' })} className="!font-black mb-2" />
                             <div className="space-y-1.5">
                               {d.exIds.map((id, k) => (
                                 <div key={id} className="flex items-center gap-2 rounded-xl bg-card2 px-3 py-2.5">

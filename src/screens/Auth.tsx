@@ -7,7 +7,8 @@ import type { State } from '../lib/types'
 import { Avatar, Btn, Input, Label } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { AVATARS } from '../lib/data'
-import { pickImage, readImage } from '../lib/image'
+import { pickImage } from '../lib/image'
+import { PhotoCropper } from '../components/PhotoCropper'
 
 const MODE_KEY = 'lockedin.mode'
 const COLORS = ['#4da3ff', '#60a5fa', '#22d3ee', '#34d399', '#a78bfa', '#f472b6', '#fb923c', '#facc15']
@@ -267,9 +268,10 @@ function Onboarding({ session, onDone }: { session: Session; onDone: () => void 
     return () => clearTimeout(t)
   }, [username, validU])
 
+  const [cropFile, setCropFile] = useState<File | null>(null)
   const upload = async () => {
     const f = await pickImage()
-    if (f) setPhoto(await readImage(f, 320, 0.85, true))
+    if (f) setCropFile(f)
   }
   const finish = async () => {
     if (!validU || free === false || !name.trim() || busy) return
@@ -346,6 +348,7 @@ function Onboarding({ session, onDone }: { session: Session; onDone: () => void 
           {busy ? 'Creating…' : 'Next: body & goal'}
         </Btn>
         <button onClick={() => void sb().auth.signOut()} className="w-full text-sm text-mute cursor-pointer">Use a different account</button>
+        {cropFile && <PhotoCropper file={cropFile} onDone={(url) => { setCropFile(null); if (url) setPhoto(url) }} />}
       </div>
     </Frame>
   )

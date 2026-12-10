@@ -98,10 +98,13 @@ export interface Food {
 export interface DayPlan {
   label: string // 'Rest' means rest day
   exIds: string[]
+  /** planned sets per exercise (kg), e.g. from an imported doc; used when there's no history yet */
+  targets?: Record<string, { w: number; r: number }[]>
 }
 
 export interface Schedule {
   template: string
+  name?: string // your own name for the split, e.g. Summer Shred
   days: DayPlan[] // 7 entries, Mon..Sun
 }
 

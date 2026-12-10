@@ -14,6 +14,7 @@ import WorkoutLogger, { WorkoutDetail } from './screens/WorkoutLogger'
 import Settings, { Legal } from './screens/Settings'
 import BodyGoal from './screens/BodyGoal'
 import { History, SplitEditor } from './screens/Train'
+import ImportWorkout from './screens/ImportWorkout'
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'home', label: 'Home', icon: 'home' },
@@ -38,6 +39,7 @@ function OverlayView({ o }: { o: Overlay }) {
     case 'bodyGoal': return <BodyGoal />
     case 'history': return <History />
     case 'splitEditor': return <SplitEditor />
+    case 'importWorkout': return <ImportWorkout />
   }
 }
 
