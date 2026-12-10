@@ -8,6 +8,9 @@ import { watchForUpdates } from './lib/updates'
 if (new URL(location.href).searchParams.has('v')) history.replaceState(null, '', location.pathname + location.hash)
 watchForUpdates()
 
+// iOS Safari ignores user-scalable=no for pinches; block its gesture events instead
+for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false })
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <Root />
