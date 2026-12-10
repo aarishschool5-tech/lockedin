@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '../lib/store'
 import { RenameExercise } from '../components/RenameExercise'
-import { useNav, Card, Btn, ScreenHeader, Label, Input, Toggle } from '../components/ui'
+import { normalizeGoal } from '../lib/importWorkout'
+import { useNav, Card, Btn, ScreenHeader, Label, Input, Toggle, Chips } from '../components/ui'
 import { Icon } from '../components/Icon'
 import ExercisePicker from '../components/ExercisePicker'
 import { TEMPLATES } from '../lib/data'
@@ -25,9 +26,16 @@ export default function Train() {
   const today = todayStr()
   const ti = dayIdx(today)
   const monday = addDays(today, -ti)
-  const [sel, setSel] = useState(ti)
+  const [sel, setSelRaw] = useState(ti)
+  // doing a different day's workout today (doesn't change the split)
+  const [swap, setSwap] = useState<number | null>(null)
+  const setSel = (i: number) => { setSelRaw(i); setSwap(null) }
   const noSplit = sch.template === 'None'
-  const plan = sch.days[sel]
+  const planned = sch.days[sel]
+  const plan = sel === ti && swap !== null ? sch.days[swap] : planned
+  const swapOptions = sch.days
+    .map((d, i) => ({ d, i }))
+    .filter(({ d }, k, all) => d.label !== 'Rest' && all.findIndex((o) => o.d.label === d.label) === k)
 
   const go = () => {
     if (!s.activeWorkout) set((x) => startWorkout(x, plan.label === 'Rest' ? 'Free session' : plan.label, plan.label === 'Rest' ? [] : plan.exIds))
@@ -83,6 +91,22 @@ export default function Train() {
             </Card>
 
             <Card className="!p-5">
+              {!s.activeWorkout && sel === ti && swapOptions.length > 1 && (
+                <div className="mb-4">
+                  <div className="text-[11px] text-mute mb-2">Doing a different workout today?</div>
+                  <Chips
+                    options={[
+                      { v: 'planned', label: planned.label === 'Rest' ? 'Rest (planned)' : `${planned.label} (planned)` },
+                      ...swapOptions.filter(({ d }) => d.label !== planned.label).map(({ d, i }) => ({ v: String(i), label: d.label })),
+                    ]}
+                    value={swap === null ? 'planned' : String(swap)}
+                    onChange={(v) => setSwap(v === 'planned' ? null : Number(v))}
+                  />
+                  {swap !== null && (
+                    <div className="text-[11px] text-sky/80 mt-2">Just for today. Your split stays the same, so {DAY_NAMES[ti]} is still {planned.label === 'Rest' ? 'a rest day' : planned.label} next week.</div>
+                  )}
+                </div>
+              )}
               {s.activeWorkout ? (
                 <>
                   <Label>In progress</Label>
@@ -143,6 +167,7 @@ export function SplitEditor() {
   const [open, setOpen] = useState<number | null>(dayIdx(todayStr()))
   const [picker, setPicker] = useState<number | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
+  const [goalDraft, setGoalDraft] = useState<Record<string, string>>({})
 
   const applyTpl = (t: string) => {
     const days = t === 'Custom' ? DAY_NAMES.map(() => ({ label: 'Rest', exIds: [] })) : TEMPLATES[t].map((d) => ({ ...d, exIds: [...d.exIds] }))
@@ -225,18 +250,44 @@ export function SplitEditor() {
                           <>
                             <Input value={d.label} placeholder="Name this day (e.g. Push)" onChange={(e) => updDay(i, { label: e.target.value })} onBlur={() => !d.label.trim() && updDay(i, { label: 'Workout' })} className="!font-black mb-2" />
                             <div className="space-y-1.5">
-                              {d.exIds.map((id, k) => (
-                                <div key={id} className="flex items-center gap-2 rounded-xl bg-card2 px-3 py-2.5">
-                                  <span className="text-xs text-mute w-4 font-bold">{k + 1}</span>
-                                  <span className="flex-1 text-sm font-semibold">{exName(s, id)}</span>
-                                  <button className="text-zinc-600 hover:text-white cursor-pointer p-1" onClick={() => setRenaming(id)} aria-label={`Rename ${exName(s, id)}`}>
-                                    <Icon name="edit" size={14} />
-                                  </button>
-                                  <button className="text-zinc-600 hover:text-bad cursor-pointer" onClick={() => updDay(i, { exIds: d.exIds.filter((x) => x !== id) })} aria-label="Remove">
-                                    <Icon name="x" size={16} />
-                                  </button>
-                                </div>
-                              ))}
+                              {d.exIds.map((id, k) => {
+                                const goal = goalDraft[`${i}|${id}`] ?? dayGoals(d)?.[id] ?? ''
+                                const saveGoal = (v: string) => {
+                                  const g = { ...(dayGoals(d) ?? {}) }
+                                  const n = normalizeGoal(v)
+                                  if (n) g[id] = n
+                                  else delete g[id]
+                                  updDay(i, { goals: g, targets: undefined })
+                                  setGoalDraft((x) => { const y = { ...x }; delete y[`${i}|${id}`]; return y })
+                                }
+                                return (
+                                  <div key={id} className="rounded-xl bg-card2 px-3 py-2">
+                                    <div className="flex items-center gap-2">
+                                      <span className="text-xs text-mute w-4 font-bold">{k + 1}</span>
+                                      <span className="flex-1 text-sm font-semibold">{exName(s, id)}</span>
+                                      <button className="text-zinc-600 hover:text-white cursor-pointer p-1" onClick={() => setRenaming(id)} aria-label={`Rename ${exName(s, id)}`}>
+                                        <Icon name="edit" size={14} />
+                                      </button>
+                                      <button className="text-zinc-600 hover:text-bad cursor-pointer" onClick={() => updDay(i, { exIds: d.exIds.filter((x) => x !== id) })} aria-label="Remove">
+                                        <Icon name="x" size={16} />
+                                      </button>
+                                    </div>
+                                    <div className="flex items-center gap-2 pl-6 mt-0.5">
+                                      <span className="text-[10px] font-bold uppercase tracking-wider text-mute">Goal</span>
+                                      <input
+                                        value={goal}
+                                        placeholder="Add sets × reps, e.g. 3x8-12 or 3xF"
+                                        aria-label={`Goal for ${exName(s, id)}`}
+                                        enterKeyHint="done"
+                                        onChange={(e) => setGoalDraft((x) => ({ ...x, [`${i}|${id}`]: e.target.value }))}
+                                        onBlur={(e) => saveGoal(e.target.value)}
+                                        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                                        className="flex-1 min-w-0 bg-transparent outline-none text-xs font-semibold text-sky placeholder:text-zinc-600 placeholder:font-normal border-b border-transparent focus:border-accent py-1"
+                                      />
+                                    </div>
+                                  </div>
+                                )
+                              })}
                             </div>
                             <Btn variant="ghost" className="w-full mt-2" onClick={() => setPicker(i)}>+ Add exercise</Btn>
                           </>

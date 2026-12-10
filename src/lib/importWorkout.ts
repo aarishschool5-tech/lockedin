@@ -217,6 +217,14 @@ export function parseWorkoutDoc(text: string, library: Exercise[]): ParseResult 
   return { title, days: days.filter((d) => d.rest || d.exercises.length), skipped }
 }
 
+/** Tidies a typed goal: "3x8-12" → "3 × 8–12", "3xf" → "3 sets to failure"; anything else is kept as typed. */
+export function normalizeGoal(text: string): string {
+  const raw = text.trim()
+  if (!raw) return ''
+  const { goal, rest } = parseGoal(raw)
+  return goal && !/[a-z]{3,}/i.test(rest.replace(/\b(sets?|reps?|of|to|failure|amrap)\b/gi, '')) ? goal : raw
+}
+
 /** Reads .txt / .md / .csv / .docx into plain text. */
 export async function readDocFile(file: File): Promise<string> {
   const name = file.name.toLowerCase()

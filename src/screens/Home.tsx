@@ -147,6 +147,7 @@ export default function Home() {
             <div className="text-2xl font-black italic uppercase">Rest day</div>
             <div className="text-sm text-mute mb-4">Recovery counts toward your streak.</div>
             <Btn variant="dark" className="w-full" onClick={start}>{s.activeWorkout ? 'Resume workout' : 'Train anyway'}</Btn>
+            {!s.activeWorkout && <button onClick={() => nav.setTab('train')} className="w-full mt-3 text-xs font-bold text-accent cursor-pointer">Pick a workout from your split ›</button>}
           </div>
         ) : (
           <div>
@@ -155,6 +156,7 @@ export default function Home() {
             <Btn size="lg" className="w-full uppercase italic font-black text-lg sheen" onClick={start}>
               <span className="relative inline-flex items-center gap-2"><Icon name="bolt" size={18} stroke={2.4} />{s.activeWorkout ? 'Resume workout' : 'Start workout'}</span>
             </Btn>
+            {!s.activeWorkout && <button onClick={() => nav.setTab('train')} className="w-full mt-3 text-xs font-bold text-accent cursor-pointer">Doing a different workout today? ›</button>}
           </div>
         )}
       </Card>
