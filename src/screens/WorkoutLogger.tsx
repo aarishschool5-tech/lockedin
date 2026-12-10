@@ -61,6 +61,11 @@ export default function WorkoutLogger() {
 
   const toggleDone = (ei: number, si: number) => {
     const st = a.exercises[ei].sets[si]
+    if (!st.done && !st.r) {
+      toast('Enter your reps first')
+      document.querySelector<HTMLInputElement>(`[data-reps="${ei}-${si}"]`)?.focus()
+      return
+    }
     updSet(ei, si, { done: !st.done })
     if (!st.done) {
       setBurst(`${ei}-${si}`)
@@ -169,7 +174,7 @@ export default function WorkoutLogger() {
                         {prev ? `${roundW(prev.w, u)}×${prev.r}` : '—'}
                       </button>
                       <NumField value={roundW(st.w, u)} onCommit={(v) => updSet(ei, si, { w: fromDisp(v ?? 0, u) })} />
-                      <NumField value={st.r} onCommit={(v) => updSet(ei, si, { r: Math.round(v ?? 0) })} />
+                      <NumField value={st.r || undefined} placeholder="–" dataReps={`${ei}-${si}`} onCommit={(v) => updSet(ei, si, { r: Math.max(0, Math.round(v ?? 0)) })} />
                       <NumField value={st.rpe} placeholder="–" onCommit={(v) => updSet(ei, si, { rpe: v === undefined ? undefined : Math.min(10, v) })} className="!text-xs" />
                       <button
                         onClick={() => toggleDone(ei, si)}
@@ -184,7 +189,7 @@ export default function WorkoutLogger() {
               </div>
               <div className="flex gap-2 mt-2">
                 <button
-                  onClick={() => upd((w) => ({ ...w, exercises: w.exercises.map((x, i) => (i !== ei ? x : { ...x, sets: [...x.sets, { ...(x.sets[x.sets.length - 1] ?? { w: 0, r: 8 }), done: false, rpe: undefined }] })) }))}
+                  onClick={() => upd((w) => ({ ...w, exercises: w.exercises.map((x, i) => (i !== ei ? x : { ...x, sets: [...x.sets, { w: x.sets[x.sets.length - 1]?.w ?? 0, r: 0, done: false }] })) }))}
                   className="flex-1 rounded-lg bg-card2 py-2 text-xs font-bold text-zinc-300 hover:text-white cursor-pointer"
                 >
                   + Add set

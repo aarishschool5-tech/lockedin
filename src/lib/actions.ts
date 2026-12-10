@@ -4,8 +4,9 @@ import { todayStr, dayIdx, uid } from './util'
 
 export function newExerciseEntry(s: State, exId: string): WExercise {
   const last = lastSets(s, s.meId, exId)
-  if (last) return { exId, sets: last.sets.map((x) => ({ w: x.w, r: x.r, done: false })) }
-  return { exId, sets: [0, 1, 2].map(() => ({ w: 0, r: 8, done: false })) }
+  // carry last time's weights forward; reps start blank (0) so you enter what you actually did
+  if (last) return { exId, sets: last.sets.map((x) => ({ w: x.w, r: 0, done: false })) }
+  return { exId, sets: [0, 1, 2].map(() => ({ w: 0, r: 0, done: false })) }
 }
 
 export function startWorkout(s: State, label?: string, exIds?: string[]): State {

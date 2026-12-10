@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
 /** Number input that keeps its own text while typing (so unit conversion doesn't fight the cursor) */
-export default function NumField({ value, onCommit, placeholder, className = '', step }: { value: number | undefined; onCommit: (v: number | undefined) => void; placeholder?: string; className?: string; step?: number }) {
+export default function NumField({ value, onCommit, placeholder, className = '', step, dataReps }: { value: number | undefined; onCommit: (v: number | undefined) => void; placeholder?: string; className?: string; step?: number; dataReps?: string }) {
   const [txt, setTxt] = useState(value === undefined || Number.isNaN(value) ? '' : String(value))
   const [focus, setFocus] = useState(false)
   useEffect(() => {
@@ -12,6 +12,7 @@ export default function NumField({ value, onCommit, placeholder, className = '',
       type="number"
       inputMode="decimal"
       step={step}
+      data-reps={dataReps}
       value={txt}
       placeholder={placeholder}
       onFocus={(e) => { setFocus(true); e.target.select() }}
