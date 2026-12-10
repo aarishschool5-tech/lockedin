@@ -237,11 +237,34 @@ export function ScreenHeader({ title, sub, right, onBack }: { title: ReactNode; 
   )
 }
 
+/** How far the on-screen keyboard covers the bottom of the app (0 when it's closed). */
+function useKeyboardInset(active: boolean) {
+  const [inset, setInset] = useState(0)
+  useEffect(() => {
+    const vv = window.visualViewport
+    if (!active || !vv) return
+    const upd = () => {
+      const bottom = document.getElementById('phone')?.getBoundingClientRect().bottom ?? window.innerHeight
+      setInset(Math.max(0, Math.round(bottom - (vv.offsetTop + vv.height))))
+    }
+    upd()
+    vv.addEventListener('resize', upd)
+    vv.addEventListener('scroll', upd)
+    return () => {
+      vv.removeEventListener('resize', upd)
+      vv.removeEventListener('scroll', upd)
+      setInset(0)
+    }
+  }, [active])
+  return inset
+}
+
 export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title?: ReactNode; children: ReactNode }) {
+  const kb = useKeyboardInset(open)
   if (!open) return null
   return (
     <PhonePortal>
-    <div className="absolute inset-0 z-[60] flex flex-col justify-end">
+    <div className="absolute inset-0 z-[60] flex flex-col justify-end transition-[padding] duration-200" style={{ paddingBottom: kb }}>
       <div className="absolute inset-0 bg-black/75 backdrop-blur-sm animate-fadein" onClick={onClose} />
       <div className="relative max-h-[88%] flex flex-col rounded-t-[28px] bg-[#0b1019] border-t border-white/10 shadow-[0_-20px_60px_-20px_rgba(37,99,235,.35)] animate-slideup">
         <div className="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-zinc-700" />
@@ -265,7 +288,8 @@ export function Label({ children }: { children: ReactNode }) {
 }
 
 export function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
-  return <input {...props} className={`w-full rounded-2xl bg-white/[.04] border border-white/10 px-4 py-3 text-[15px] outline-none focus:border-accent focus:bg-white/[.06] transition placeholder:text-zinc-500 ${props.className ?? ''}`} />
+  // autoComplete off by default stops iOS offering contacts/addresses for things like exercise names
+  return <input autoComplete="off" {...props} className={`w-full rounded-2xl bg-white/[.04] border border-white/10 px-4 py-3 text-[15px] outline-none focus:border-accent focus:bg-white/[.06] transition placeholder:text-zinc-500 ${props.className ?? ''}`} />
 }
 
 export function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
