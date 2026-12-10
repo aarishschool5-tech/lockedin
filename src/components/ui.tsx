@@ -20,6 +20,7 @@ export type Overlay =
   | { kind: 'newBattle'; opponentId?: string }
   | { kind: 'person'; id: string }
   | { kind: 'settings' }
+  | { kind: 'notifications' }
   | { kind: 'legal'; doc: 'terms' | 'privacy' | 'health' | 'data' }
   | { kind: 'bodyGoal' }
   | { kind: 'history' }

@@ -192,6 +192,9 @@ export interface State {
     privacy: { weight: boolean; photos: boolean; calories: boolean }
     featuredLifts: string[]
     usdaKey?: string
+    /** master switch for all notifications */
     notifications: boolean
+    /** which notifications to send (missing = defaults) */
+    notify?: { rest?: boolean; battles?: boolean; streak?: boolean; streakHour?: number }
   }
 }

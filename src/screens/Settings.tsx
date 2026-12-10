@@ -5,6 +5,7 @@ import { newVersionAvailable, reloadApp } from '../lib/updates'
 import { splitName } from './Train'
 import { useNav, ScreenHeader, Toggle, Segmented, Btn, Input } from '../components/ui'
 import { Icon } from '../components/Icon'
+import { askPermission, notify, notifyPrefs, permission, type NotifyPrefs } from '../lib/notify'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -74,7 +75,7 @@ export default function Settings() {
         <Section title="Preferences">
           <Row label="Units" right={<div className="w-28"><Segmented options={[{ v: 'lb', label: 'lb' }, { v: 'kg', label: 'kg' }]} value={st.unit} onChange={(v) => upd({ unit: v })} /></div>} />
           <Row label="Rest timer" sub="Starts after each completed set" right={<div className="w-40"><Segmented options={['60', '90', '120', '180'].map((v) => ({ v, label: `${v}s` }))} value={String(st.restSec)} onChange={(v) => upd({ restSec: Number(v) })} /></div>} />
-          <Row label="Notifications" sub="Battle updates, streak reminders" right={<Toggle on={st.notifications} onChange={(v) => upd({ notifications: v })} />} />
+          <Row label="Notifications" sub={st.notifications ? 'Rest timer, battles, streak reminders' : 'Off'} onClick={() => nav.push({ kind: 'notifications' })} />
         </Section>
 
         <Section title="Privacy: what friends can see">
@@ -135,6 +136,66 @@ export default function Settings() {
         </Section>
 
         <div className="text-center text-xs text-mute">LockedIn · v0.3</div>
+      </div>
+    </div>
+  )
+}
+
+const HOURS = [12, 15, 17, 18, 19, 20, 21]
+const hourLabel = (h: number) => `${h % 12 || 12}${h < 12 ? 'am' : 'pm'}`
+
+export function Notifications() {
+  const { s, set, toast } = useStore()
+  const nav = useNav()
+  const st = s.settings
+  const p = notifyPrefs(s)
+  const [perm, setPerm] = useState(permission())
+  const upd = (patch: Partial<typeof st>) => set((x) => ({ ...x, settings: { ...x.settings, ...patch } }))
+  const setP = (patch: Partial<NotifyPrefs>) => upd({ notify: { ...p, ...patch } })
+
+  const turnOn = async () => {
+    const r = await askPermission()
+    setPerm(r)
+    return r
+  }
+  const setMaster = async (v: boolean) => {
+    upd({ notifications: v })
+    if (v && perm === 'default') await turnOn()
+  }
+  const permText =
+    perm === 'granted' ? 'Allowed. Alerts arrive even when the app is in the background.'
+      : perm === 'denied' ? "Blocked by your browser. You'll still see alerts inside the app. To get them in the background, allow notifications for this site in your browser or phone settings."
+        : perm === 'unsupported' ? "This browser can't show notifications. On iPhone, add LockedIn to your Home Screen first (Share → Add to Home Screen), then open it from there."
+          : 'Not allowed yet. You will only see alerts while the app is open.'
+
+  return (
+    <div className="pb-12">
+      <ScreenHeader title="Notifications" onBack={nav.pop} />
+      <div className="px-5 pt-5 space-y-6 stagger">
+        <Section title="General">
+          <Row label="Allow notifications" sub="Turn all LockedIn alerts on or off" right={<Toggle on={st.notifications} onChange={(v) => void setMaster(v)} />} />
+          <div className="px-4 py-3 text-xs text-mute">{permText}</div>
+          {st.notifications && perm === 'default' && <Row label="Allow background alerts" sub="Your browser will ask for permission" onClick={() => void turnOn()} />}
+          {st.notifications && perm === 'granted' && (
+            <Row label="Send a test notification" onClick={() => void notify('LockedIn', 'Notifications are working 🔒', 'test').then((ok) => toast(ok ? 'Sent' : "Couldn't send. Check your browser settings."))} />
+          )}
+        </Section>
+
+        <div className={st.notifications ? '' : 'opacity-40 pointer-events-none'}>
+          <Section title="Alerts">
+            <Row label="Rest timer" sub="When your rest between sets is over" right={<Toggle on={p.rest} onChange={(v) => setP({ rest: v })} />} />
+            <Row label="Battle updates" sub="When your battle mate passes you in a battle's score" right={<Toggle on={p.battles} onChange={(v) => setP({ battles: v })} />} />
+            <Row label="Streak reminders" sub="If you have a streak going and haven't done today's scheduled workout" right={<Toggle on={p.streak} onChange={(v) => setP({ streak: v })} />} />
+            {p.streak && (
+              <div className="px-4 py-3.5 space-y-2">
+                <div className="text-sm font-semibold">Remind me after</div>
+                <Segmented options={HOURS.map((h) => ({ v: String(h), label: hourLabel(h) }))} value={String(p.streakHour)} onChange={(v) => setP({ streakHour: Number(v) })} />
+              </div>
+            )}
+          </Section>
+        </div>
+
+        <div className="px-1 text-xs text-mute leading-relaxed">Alerts are sent by the app on this device, so they need LockedIn to have been opened recently. If your phone fully closes the app, reminders wait until you open it again.</div>
       </div>
     </div>
   )

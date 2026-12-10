@@ -15,6 +15,8 @@ import Settings, { Legal } from './screens/Settings'
 import BodyGoal from './screens/BodyGoal'
 import { History, SplitEditor } from './screens/Train'
 import ImportWorkout from './screens/ImportWorkout'
+import { Notifications } from './screens/Settings'
+import { useNotifications } from './lib/useNotifications'
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'home', label: 'Home', icon: 'home' },
@@ -35,6 +37,7 @@ function OverlayView({ o }: { o: Overlay }) {
     case 'newBattle': return <NewBattle opponentId={o.opponentId} />
     case 'person': return <PersonView id={o.id} />
     case 'settings': return <Settings />
+    case 'notifications': return <Notifications />
     case 'legal': return <Legal doc={o.doc} />
     case 'bodyGoal': return <BodyGoal />
     case 'history': return <History />
@@ -45,6 +48,7 @@ function OverlayView({ o }: { o: Overlay }) {
 
 export default function App({ onExitDemo }: { onExitDemo?: () => void } = {}) {
   const { s, toastMsg } = useStore()
+  useNotifications()
   const [tab, setTabState] = useState<Tab>('home')
   const [sub, setSub] = useState<string | undefined>()
   const [stack, setStack] = useState<Overlay[]>([])

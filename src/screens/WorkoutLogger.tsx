@@ -6,6 +6,7 @@ import { Icon } from '../components/Icon'
 import NumField from '../components/NumField'
 import ExercisePicker from '../components/ExercisePicker'
 import { finishWorkout, newExerciseEntry } from '../lib/actions'
+import { notify, wants } from '../lib/notify'
 import { lastSets, exName, computeScore, workoutVolume, detectPRs, allExercises, e1rm } from '../lib/score'
 import { roundW, fromDisp, fmtW, fmtVol, fmtDate } from '../lib/util'
 import type { ActiveWorkout, Workout } from '../lib/types'
@@ -51,6 +52,15 @@ export default function WorkoutLogger() {
       navigator.vibrate?.(200)
     }
   }, [restLeft, restEnd, toast])
+  // if the app is in the background when rest ends, send a system notification
+  const restNotify = wants(s, 'rest')
+  useEffect(() => {
+    if (!restEnd || !restNotify) return
+    const t = window.setTimeout(() => {
+      if (document.visibilityState !== 'visible') void notify('Rest over 💪', 'Time for your next set.', 'rest')
+    }, Math.max(0, restEnd - Date.now()))
+    return () => window.clearTimeout(t)
+  }, [restEnd, restNotify])
 
   if (summary) return <WorkoutSummary sm={summary} onDone={() => { nav.setTab('home') }} />
   if (!a) return <div className="p-6"><Btn onClick={nav.pop}>Back</Btn></div>
