@@ -31,7 +31,7 @@ export default function Battles() {
   return (
     <div>
       <ScreenHeader title="Battles" right={<Btn size="sm" onClick={() => nav.push({ kind: 'newBattle' })}>+ Challenge</Btn>} />
-      <div className="px-5 pt-5 space-y-6">
+      <div className="px-5 pt-5 space-y-6 stagger">
         <div>
           <Label>Live ({active.length})</Label>
           <div className="space-y-2">
@@ -142,24 +142,24 @@ export function BattleDetail({ id }: { id: string }) {
       <ScreenHeader title={st.meta.name} sub={b.type === 'liftoff' ? `${exName(s, b.liftId ?? 'bench')} · ${b.liftMetric === 'ratio' ? 'best ratio to body weight' : 'biggest % improvement'}` : st.meta.desc} onBack={nav.pop} />
 
       {/* VS */}
-      <div className="px-5 pt-6 pb-5 grid grid-cols-[1fr_auto_1fr] items-center">
+      <div className="mx-5 mt-5 mb-5 rounded-[28px] surface-hero px-4 py-6 grid grid-cols-[1fr_auto_1fr] items-center">
         <div className="flex flex-col items-center animate-vsin-l">
           <Avatar p={mePerson} size={72} ring={st.diff >= 0} />
           <div className="mt-2 text-sm font-semibold text-mute">You</div>
-          <div className={`text-4xl font-black italic num ${st.diff >= 0 ? 'text-accent' : ''}`}>{st.fmt(st.mine)}</div>
+          <div className={`text-5xl font-black italic num leading-none mt-1 ${st.diff >= 0 ? 'text-gradient' : ''}`}>{st.fmt(st.mine)}</div>
         </div>
-        <div className="text-2xl font-black italic text-zinc-600 animate-pop">VS</div>
+        <div className="grid place-items-center h-11 w-11 rounded-full bg-white/[.06] border border-white/15 text-sm font-black italic text-zinc-200 animate-pop">VS</div>
         <div className="flex flex-col items-center animate-vsin-r">
           <Avatar p={opp} size={72} ring={st.diff < 0} />
           <div className="mt-2 text-sm font-semibold text-mute">{opp.name}</div>
-          <div className={`text-4xl font-black italic num ${st.diff < 0 ? 'text-white' : 'text-zinc-400'}`}>{st.fmt(st.theirs)}</div>
+          <div className={`text-5xl font-black italic num leading-none mt-1 ${st.diff < 0 ? 'text-white' : 'text-zinc-400'}`}>{st.fmt(st.theirs)}</div>
         </div>
       </div>
 
       <div className="px-5 space-y-5">
         <div>
           <div className="h-2 rounded-full bg-zinc-700 overflow-hidden">
-            <div className="h-full bg-accent transition-all duration-1000" style={{ width: `${Math.max(4, Math.min(96, share * 100))}%` }} />
+            <div className="h-full rounded-full bg-gradient-to-r from-[#3b8ef0] to-[#8ccaff] transition-all duration-1000" style={{ width: `${Math.max(4, Math.min(96, share * 100))}%` }} />
           </div>
           <div className="flex justify-between text-xs mt-2">
             <span className="text-mute">{fmtDate(b.startDate)} – {fmtDate(battleEnd(b))}</span>
@@ -168,7 +168,7 @@ export function BattleDetail({ id }: { id: string }) {
         </div>
 
         {res && (
-          <div className={`rounded-2xl p-4 text-center animate-pop ${res === 'W' ? 'bg-accent text-black' : 'bg-card border border-line'}`}>
+          <div className={`rounded-2xl p-4 text-center animate-pop ${res === 'W' ? 'btn-primary' : 'bg-card border border-line'}`}>
             <div className="text-2xl font-black italic uppercase">{res === 'W' ? 'Victory' : res === 'L' ? 'Defeat' : 'Draw'}</div>
             <div className="text-sm opacity-80">{res === 'W' ? `You beat ${opp.name}.` : res === 'L' ? 'Run it back.' : 'Dead even.'}</div>
           </div>
@@ -232,7 +232,7 @@ export function BattleDetail({ id }: { id: string }) {
               return (
                 <div key={m.id} className={`flex items-end gap-2 animate-slideup ${mine ? 'flex-row-reverse' : ''}`}>
                   <Avatar p={p} size={26} />
-                  <div className={`max-w-[75%] rounded-2xl overflow-hidden text-sm ${mine ? 'bg-accent text-black rounded-br-sm' : 'bg-card2 rounded-bl-sm'}`}>
+                  <div className={`max-w-[75%] rounded-2xl overflow-hidden text-sm ${mine ? 'btn-primary rounded-br-sm' : 'bg-card2 rounded-bl-sm'}`}>
                     {m.img && <img src={m.img} alt="Shared photo" className="w-full max-h-64 object-cover" />}
                     {m.text && <div className="px-3 py-2">{m.text}</div>}
                   </div>
@@ -264,7 +264,7 @@ export function BattleDetail({ id }: { id: string }) {
               maxLength={280}
               className="flex-1 bg-transparent text-sm outline-none placeholder:text-zinc-600"
             />
-            <button onClick={submit} disabled={!draft.trim() && !draftImg} className="h-10 w-10 rounded-xl bg-accent text-black grid place-items-center disabled:opacity-30 cursor-pointer" aria-label="Send">
+            <button onClick={submit} disabled={!draft.trim() && !draftImg} className="h-10 w-10 rounded-xl btn-primary grid place-items-center disabled:opacity-30 cursor-pointer" aria-label="Send">
               <Icon name="send" size={17} />
             </button>
           </div>
@@ -334,7 +334,7 @@ export function NewBattle({ opponentId }: { opponentId?: string }) {
               <Label>Lift</Label>
               <div className="flex flex-wrap gap-2">
                 {lifts.map((l) => (
-                  <button key={l} onClick={() => setLift(l)} className={`rounded-full px-3 py-1.5 text-xs font-bold border cursor-pointer ${lift === l ? 'bg-accent text-black border-accent' : 'border-line bg-card'}`}>{exName(s, l)}</button>
+                  <button key={l} onClick={() => setLift(l)} className={`rounded-full px-3 py-1.5 text-xs font-bold border cursor-pointer ${lift === l ? 'btn-primary border-accent' : 'border-line bg-card'}`}>{exName(s, l)}</button>
                 ))}
               </div>
             </div>

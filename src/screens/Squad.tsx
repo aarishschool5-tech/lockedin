@@ -45,7 +45,7 @@ export default function Squad() {
   return (
     <div>
       <ScreenHeader title="Squad" sub={g ? `${g.emoji} ${g.name} · ${g.memberIds.length} members` : 'No group yet'} right={<Btn size="sm" variant="dark" onClick={() => setSheet('create')}>+ Group</Btn>} />
-      <div className="px-4 pt-4 space-y-4">
+      <div className="px-5 pt-5 space-y-5">
         <Chips options={[...s.groups.map((x) => ({ v: x.id, label: `${x.emoji} ${x.name}` })), { v: '__join', label: '+ Join with code' }]} value={g?.id ?? ''} onChange={(v) => (v === '__join' ? setSheet('join') : setGid(v))} />
 
         {g && (
@@ -59,11 +59,11 @@ export default function Squad() {
                 const h = rank === 0 ? 'h-24' : rank === 1 ? 'h-16' : 'h-12'
                 return (
                   <button key={r.id} onClick={() => r.id !== s.meId && nav.push({ kind: 'person', id: r.id })} className="flex-1 flex flex-col items-center cursor-pointer animate-slideup" style={{ animationDelay: `${rank * 90}ms`, animationFillMode: 'backwards' }}>
-                    {rank === 0 && <span className="text-2xl animate-flame">👑</span>}
+                    {rank === 0 && <span className="text-accent mb-1 animate-pop"><Icon name="trophy" size={22} /></span>}
                     <Avatar p={p} size={rank === 0 ? 60 : 48} ring={rank === 0} />
                     <div className="text-xs font-black mt-1 truncate max-w-full">{p.name}</div>
                     <div className="text-sm font-black num text-accent">{fmtBoard(r.v, board)}</div>
-                    <div className={`w-full mt-1 rounded-t-xl ${h} grid place-items-start justify-center pt-1 ${rank === 0 ? 'bg-accent text-black' : 'bg-card2 text-zinc-400'}`}>
+                    <div className={`w-full mt-1 rounded-t-xl ${h} grid place-items-start justify-center pt-1 ${rank === 0 ? 'btn-primary' : 'bg-white/[.05] border border-white/10 text-zinc-400'}`}>
                       <span className="text-xl font-black italic">{rank + 1}</span>
                     </div>
                   </button>
@@ -73,23 +73,23 @@ export default function Squad() {
 
             <Chips options={BOARDS.map((b) => ({ v: b.v, label: b.label }))} value={board} onChange={setBoard} />
 
-            <div className="rounded-2xl border border-line overflow-hidden divide-y divide-line">
+            <div className="rounded-3xl surface overflow-hidden divide-y divide-white/[.06]">
               {rows.map((r, i) => {
                 const p = s.people[r.id]
                 const isMe = r.id === s.meId
                 const missed = missedThisWeek(s, r.id)
                 const d = board === 'week' ? scoreChange(s, r.id) : null
                 return (
-                  <button key={r.id} onClick={() => !isMe && nav.push({ kind: 'person', id: r.id })} className={`w-full flex items-center gap-3 px-3 py-2.5 text-left cursor-pointer ${isMe ? 'bg-accent/10' : 'bg-card hover:bg-card2'}`}>
+                  <button key={r.id} onClick={() => !isMe && nav.push({ kind: 'person', id: r.id })} className={`w-full flex items-center gap-3 px-3 py-2.5 text-left cursor-pointer ${isMe ? 'bg-accent/10' : 'hover:bg-white/[.04]'}`}>
                     <span className={`w-5 text-center font-black italic ${i === 0 ? 'text-accent' : 'text-zinc-500'}`}>{i + 1}</span>
                     <Avatar p={p} size={36} />
                     <div className="flex-1 min-w-0">
                       <div className="font-bold text-sm flex items-center gap-1.5 flex-wrap">
                         {isMe ? 'You' : p.name}
-                        {r.id === weekLeader && <span className="text-[9px] font-black rounded-full bg-accent text-black px-1.5 py-0.5">MOST LOCKED IN 👑</span>}
-                        {missed >= 2 && <span className="text-[9px] font-black rounded-full bg-foe/20 text-foe px-1.5 py-0.5">SLACKING 😴</span>}
+                        {r.id === weekLeader && <span className="text-[9px] font-black rounded-full btn-primary px-1.5 py-0.5">MOST LOCKED IN</span>}
+                        {missed >= 2 && <span className="text-[9px] font-black rounded-full bg-foe/20 text-foe px-1.5 py-0.5">SLACKING</span>}
                       </div>
-                      <div className="text-[11px] text-mute">🔥 {streak(s, r.id)} · {missed ? `${missed} missed this week` : 'no misses'}</div>
+                       <div className="text-xs text-mute">{streak(s, r.id)}-day streak · {missed ? `${missed} missed this week` : 'no misses'}</div>
                     </div>
                     <div className="text-right">
                       <div className="font-black num">{fmtBoard(r.v, board)}</div>

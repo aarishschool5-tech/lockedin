@@ -35,7 +35,7 @@ export default function Profile() {
         <div className="flex flex-col items-center">
           <button onClick={upload} className="relative cursor-pointer group" aria-label="Change profile photo">
             <Avatar p={me} size={104} ring />
-            <span className="absolute bottom-0 right-0 h-9 w-9 rounded-full bg-accent text-black grid place-items-center border-4 border-ink group-active:scale-90 transition">
+            <span className="absolute bottom-0 right-0 h-9 w-9 rounded-full btn-primary grid place-items-center border-4 border-ink group-active:scale-90 transition">
               <Icon name="camera" size={16} stroke={2.4} />
             </span>
           </button>
@@ -62,11 +62,11 @@ export default function Profile() {
             <Label>Friends ({s.friendIds.length})</Label>
             <button className="text-xs text-accent font-bold -mt-2 cursor-pointer" onClick={() => setAddOpen(true)}>+ Add friend</button>
           </div>
-          <div className="rounded-2xl border border-line overflow-hidden divide-y divide-line">
+          <div className="rounded-3xl surface overflow-hidden divide-y divide-white/[.06]">
             {s.friendIds.map((id) => {
               const p = s.people[id]
               return (
-                <button key={id} onClick={() => nav.push({ kind: 'person', id })} className="w-full flex items-center gap-3 px-4 py-3 bg-card hover:bg-card2 text-left cursor-pointer">
+                <button key={id} onClick={() => nav.push({ kind: 'person', id })} className="w-full flex items-center gap-3 px-4 py-3 hover:bg-white/[.04] text-left cursor-pointer">
                   <Avatar p={p} size={38} />
                   <div className="flex-1">
                     <div className="font-bold text-sm">{p.name}</div>

@@ -21,7 +21,7 @@ const EXPERIENCE: { v: NonNullable<Person['experience']>; label: string; desc: s
 
 function Option({ on, onClick, title, desc }: { on: boolean; onClick: () => void; title: string; desc?: string }) {
   return (
-    <button onClick={onClick} className={`w-full text-left rounded-2xl border px-4 py-3.5 transition cursor-pointer ${on ? 'border-accent bg-accent/10' : 'border-line bg-card hover:bg-card2'}`}>
+    <button onClick={onClick} className={`w-full text-left rounded-2xl border px-4 py-3.5 transition cursor-pointer ${on ? 'border-accent bg-accent/10' : 'border-line hover:bg-white/[.04]'}`}>
       <div className="flex items-center gap-3">
         <span className={`h-5 w-5 rounded-full border-2 grid place-items-center shrink-0 ${on ? 'border-accent' : 'border-zinc-600'}`}>{on && <span className="h-2.5 w-2.5 rounded-full bg-accent" />}</span>
         <div>

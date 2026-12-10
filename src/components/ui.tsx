@@ -39,7 +39,13 @@ export const useNav = () => useContext(Nav)!
 /* ---------- primitives ---------- */
 export function Card({ children, className = '', onClick }: { children: ReactNode; className?: string; onClick?: () => void }) {
   return (
-    <div onClick={onClick} className={`rounded-2xl bg-card border border-line p-4 ${onClick ? 'active:scale-[.985] transition-transform cursor-pointer' : ''} ${className}`}>
+    <div
+      onClick={onClick}
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={onClick ? (e) => (e.key === 'Enter' || e.key === ' ') && onClick() : undefined}
+      className={`rounded-3xl surface p-4 ${onClick ? 'active:scale-[.985] active:opacity-90 transition duration-150 cursor-pointer hover:border-white/15' : ''} ${className}`}
+    >
       {children}
     </div>
   )
@@ -49,15 +55,15 @@ export function Btn({
   children, onClick, variant = 'primary', className = '', disabled, size = 'md',
 }: { children: ReactNode; onClick?: () => void; variant?: 'primary' | 'ghost' | 'dark' | 'danger' | 'foe'; className?: string; disabled?: boolean; size?: 'sm' | 'md' | 'lg' }) {
   const v = {
-    primary: 'bg-accent text-black hover:bg-accent2',
+    primary: 'btn-primary',
     ghost: 'bg-transparent text-zinc-300 border border-line hover:bg-card2',
-    dark: 'bg-card2 text-white border border-line hover:bg-zinc-800',
+    dark: 'bg-white/[.06] text-white border border-white/10 hover:bg-white/10',
     danger: 'bg-red-500/15 text-red-400 border border-red-500/30',
     foe: 'bg-foe text-black',
   }[variant]
-  const sz = { sm: 'px-3 py-1.5 text-xs', md: 'px-4 py-2.5 text-sm', lg: 'px-5 py-4 text-base' }[size]
+  const sz = { sm: 'px-3.5 py-2 text-xs min-h-9', md: 'px-4 py-3 text-sm min-h-11', lg: 'px-5 py-4 text-base min-h-14' }[size]
   return (
-    <button disabled={disabled} onClick={onClick} className={`rounded-xl font-bold tracking-tight transition active:scale-95 disabled:opacity-40 disabled:active:scale-100 cursor-pointer ${v} ${sz} ${className}`}>
+    <button disabled={disabled} onClick={onClick} className={`rounded-2xl font-bold tracking-tight transition duration-150 active:scale-[.97] disabled:opacity-40 disabled:active:scale-100 cursor-pointer ${v} ${sz} ${className}`}>
       {children}
     </button>
   )
@@ -77,7 +83,7 @@ export function Avatar({ p, size = 40, ring = false, className = '' }: { p: Pick
   )
 }
 
-export function Ring({ value, max, size = 120, stroke = 12, color = '#4da3ff', track = '#26262c', children }: { value: number; max: number; size?: number; stroke?: number; color?: string; track?: string; children?: ReactNode }) {
+export function Ring({ value, max, size = 120, stroke = 12, color = 'url(#ringGrad)', track = 'rgba(255,255,255,.08)', children }: { value: number; max: number; size?: number; stroke?: number; color?: string; track?: string; children?: ReactNode }) {
   const r = (size - stroke) / 2
   const c = 2 * Math.PI * r
   const pct = Math.max(0, Math.min(1, max ? value / max : 0))
@@ -85,6 +91,12 @@ export function Ring({ value, max, size = 120, stroke = 12, color = '#4da3ff', t
   return (
     <div className="relative" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90">
+        <defs>
+          <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#b9e1ff" />
+            <stop offset="100%" stopColor="#3b8ef0" />
+          </linearGradient>
+        </defs>
         <circle cx={size / 2} cy={size / 2} r={r} stroke={track} strokeWidth={stroke} fill="none" />
         <circle
           cx={size / 2} cy={size / 2} r={r} stroke={over ? '#f87171' : color} strokeWidth={stroke} fill="none" strokeLinecap="round"
@@ -107,12 +119,13 @@ export function Bar({ value, max, color = '#4da3ff', h = 8 }: { value: number; m
 
 export function Segmented<T extends string>({ options, value, onChange, className = '' }: { options: { v: T; label: ReactNode }[]; value: T; onChange: (v: T) => void; className?: string }) {
   return (
-    <div className={`flex gap-1 rounded-xl bg-card p-1 border border-line ${className}`}>
+    <div className={`flex gap-1 rounded-2xl bg-white/[.04] p-1 border border-white/[.07] ${className}`}>
       {options.map((o) => (
         <button
           key={o.v}
           onClick={() => onChange(o.v)}
-          className={`flex-1 rounded-lg py-2 text-xs font-bold whitespace-nowrap px-2 transition cursor-pointer ${value === o.v ? 'bg-accent text-black' : 'text-zinc-400 hover:text-white'}`}
+          aria-pressed={value === o.v}
+          className={`flex-1 rounded-xl py-2 min-h-9 text-xs font-bold whitespace-nowrap px-2 transition duration-200 cursor-pointer ${value === o.v ? 'btn-primary' : 'text-zinc-400 hover:text-white'}`}
         >
           {o.label}
         </button>
@@ -128,7 +141,8 @@ export function Chips<T extends string>({ options, value, onChange }: { options:
         <button
           key={o.v}
           onClick={() => onChange(o.v)}
-          className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold border transition cursor-pointer ${value === o.v ? 'bg-accent text-black border-accent' : 'border-line text-zinc-300 bg-card'}`}
+          aria-pressed={value === o.v}
+          className={`shrink-0 rounded-full px-4 py-2 text-xs font-bold border transition duration-200 cursor-pointer ${value === o.v ? 'btn-primary border-transparent' : 'border-white/10 text-zinc-300 bg-white/[.04] hover:bg-white/[.08]'}`}
         >
           {o.label}
         </button>
@@ -139,14 +153,14 @@ export function Chips<T extends string>({ options, value, onChange }: { options:
 
 export function ScreenHeader({ title, sub, right, onBack }: { title: ReactNode; sub?: ReactNode; right?: ReactNode; onBack?: () => void }) {
   return (
-    <div className="sticky top-0 z-20 bg-ink/85 backdrop-blur-md px-4 pt-[max(env(safe-area-inset-top),14px)] pb-3 flex items-center gap-3 border-b border-line/60">
+    <div className="sticky top-0 z-20 bg-ink/70 backdrop-blur-xl px-5 pt-[max(env(safe-area-inset-top),14px)] pb-3 flex items-center gap-3 border-b border-white/[.06]">
       {onBack && (
-        <button onClick={onBack} className="-ml-1 p-1.5 rounded-lg hover:bg-card2 cursor-pointer" aria-label="Back">
+        <button onClick={onBack} className="-ml-2 h-11 w-11 grid place-items-center rounded-full hover:bg-white/[.06] cursor-pointer" aria-label="Back">
           <Icon name="back" size={22} />
         </button>
       )}
       <div className="flex-1 min-w-0">
-        <div className="text-xl font-black italic tracking-tight uppercase truncate">{title}</div>
+        <div className="text-[26px] leading-tight font-black italic uppercase truncate">{title}</div>
         {sub && <div className="text-xs text-mute -mt-0.5 truncate">{sub}</div>}
       </div>
       {right}
@@ -159,8 +173,8 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
   return (
     <PhonePortal>
     <div className="absolute inset-0 z-[60] flex flex-col justify-end">
-      <div className="absolute inset-0 bg-black/70 animate-fadein" onClick={onClose} />
-      <div className="relative max-h-[88%] flex flex-col rounded-t-3xl bg-[#0e1219] border-t border-line animate-slideup">
+      <div className="absolute inset-0 bg-black/75 backdrop-blur-sm animate-fadein" onClick={onClose} />
+      <div className="relative max-h-[88%] flex flex-col rounded-t-[28px] bg-[#0b1019] border-t border-white/10 shadow-[0_-20px_60px_-20px_rgba(37,99,235,.35)] animate-slideup">
         <div className="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-zinc-700" />
         {title && (
           <div className="flex items-center justify-between px-4 pt-3 pb-2">
@@ -178,17 +192,17 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
 }
 
 export function Label({ children }: { children: ReactNode }) {
-  return <div className="text-[11px] font-bold uppercase tracking-[.14em] text-mute mb-2">{children}</div>
+  return <div className="text-xs font-semibold uppercase tracking-[.16em] text-mute mb-2">{children}</div>
 }
 
 export function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
-  return <input {...props} className={`w-full rounded-xl bg-card2 border border-line px-3 py-2.5 text-sm outline-none focus:border-accent placeholder:text-zinc-600 ${props.className ?? ''}`} />
+  return <input {...props} className={`w-full rounded-2xl bg-white/[.04] border border-white/10 px-4 py-3 text-[15px] outline-none focus:border-accent focus:bg-white/[.06] transition placeholder:text-zinc-500 ${props.className ?? ''}`} />
 }
 
 export function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
   return (
-    <button onClick={() => onChange(!on)} className={`w-11 h-6 rounded-full relative transition cursor-pointer ${on ? 'bg-accent' : 'bg-zinc-700'}`} aria-pressed={on}>
-      <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${on ? 'left-[22px] bg-black' : 'left-0.5'}`} />
+    <button onClick={() => onChange(!on)} role="switch" aria-checked={on} className={`w-12 h-7 rounded-full relative transition duration-200 cursor-pointer ${on ? 'btn-primary' : 'bg-zinc-700'}`}>
+      <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all duration-200 ${on ? 'left-6' : 'left-1'}`} />
     </button>
   )
 }

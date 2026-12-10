@@ -43,7 +43,7 @@ export default function Train() {
           </button>
         }
       />
-      <div className="px-5 pt-5 space-y-6">
+      <div className="px-5 pt-5 space-y-6 stagger">
         {noSplit ? (
           <Card className="!p-6 text-center">
             <div className="text-2xl font-black italic uppercase">Set up your split</div>
@@ -295,7 +295,7 @@ export function History() {
                   onClick={() => setDay(day === c ? null : c)}
                   disabled={future}
                   className={`aspect-square rounded-xl text-sm font-bold num grid place-items-center transition cursor-pointer disabled:cursor-default
-                    ${did ? 'bg-accent text-black' : missed ? 'border border-zinc-600 text-zinc-400' : future ? 'text-zinc-700' : 'text-zinc-400'}
+                    ${did ? 'btn-primary' : missed ? 'border border-zinc-600 text-zinc-400' : future ? 'text-zinc-700' : 'text-zinc-400'}
                     ${day === c ? 'ring-2 ring-white' : ''} ${c === today && !did ? 'border border-accent text-accent' : ''}`}
                 >
                   {n}

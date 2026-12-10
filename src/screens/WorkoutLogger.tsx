@@ -138,7 +138,7 @@ export default function WorkoutLogger() {
                       <button
                         onClick={() => toggleDone(ei, si)}
                         aria-label={st.done ? 'Undo set' : 'Complete set'}
-                        className={`relative h-10 w-11 rounded-lg grid place-items-center transition active:scale-90 cursor-pointer ${st.done ? 'bg-accent text-black' : 'bg-card2 border border-line text-zinc-500'} ${burst === `${ei}-${si}` ? 'burst animate-pop' : ''}`}
+                        className={`relative h-10 w-11 rounded-lg grid place-items-center transition active:scale-90 cursor-pointer ${st.done ? 'btn-primary' : 'bg-card2 border border-line text-zinc-500'} ${burst === `${ei}-${si}` ? 'burst animate-pop' : ''}`}
                       >
                         <Icon name="check" size={20} stroke={3} />
                       </button>
@@ -201,7 +201,7 @@ export default function WorkoutLogger() {
             </div>
             <button className="rounded-lg bg-card2 px-2.5 py-2 text-xs font-bold cursor-pointer" onClick={() => setRestEnd((r) => (r ? Math.max(Date.now() + 1000, r - 15000) : r))}>−15</button>
             <button className="rounded-lg bg-card2 px-2.5 py-2 text-xs font-bold cursor-pointer" onClick={() => { setRestEnd((r) => (r ? r + 15000 : r)); setRestTotal((t) => t + 15) }}>+15</button>
-            <button className="rounded-lg bg-accent text-black px-3 py-2 text-xs font-black cursor-pointer" onClick={() => setRestEnd(null)}>Skip</button>
+            <button className="rounded-lg btn-primary px-3 py-2 text-xs font-black cursor-pointer" onClick={() => setRestEnd(null)}>Skip</button>
           </div>
         </PhonePortal>
       )}
@@ -300,7 +300,7 @@ export function WorkoutDetail({ id }: { id: string }) {
             <Card key={e.exId} className="!p-3">
               <div className="flex items-center justify-between mb-2">
                 <div className="font-black">{exName(s, e.exId)}</div>
-                {pr && <span className="text-[10px] font-black bg-accent text-black rounded-full px-2 py-0.5">PR 🏆</span>}
+                {pr && <span className="text-[10px] font-black btn-primary rounded-full px-2 py-0.5">PR 🏆</span>}
               </div>
               <div className="space-y-1">
                 {e.sets.map((st, i) => (

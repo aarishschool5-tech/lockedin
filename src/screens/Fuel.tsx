@@ -36,7 +36,7 @@ export default function Fuel() {
   return (
     <div>
       <ScreenHeader title="Fuel" sub={`${s.people[me].goal.toUpperCase()} · ${tgt.kcal} kcal target`} />
-      <div className="px-4 pt-4 space-y-4">
+      <div className="px-5 pt-5 space-y-4 stagger">
         <div className="flex items-center justify-between">
           <button className="p-2 rounded-lg bg-card border border-line cursor-pointer" onClick={() => setDate(addDays(date, -1))} aria-label="Previous day"><Icon name="back" size={16} /></button>
           <div className="font-black uppercase italic">{relDay(date)}{date !== todayStr() ? '' : ''} <span className="text-mute not-italic text-xs font-semibold">{fmtDate(date, { weekday: 'short', month: 'short', day: 'numeric' })}</span></div>
@@ -76,10 +76,10 @@ export default function Fuel() {
           return (
             <Card key={m} className="!p-3">
               <div className="flex items-center justify-between">
-                <div className="font-black flex items-center gap-2"><span>{MEAL_ICON[m]}</span>{m}</div>
+                <div className="font-black text-lg">{m}</div>
                 <div className="flex items-center gap-2">
                   <span className="text-xs text-mute num">{Math.round(kcal)} kcal</span>
-                  <button onClick={() => setAdding(m)} className="h-8 w-8 rounded-lg bg-accent text-black grid place-items-center active:scale-90 transition cursor-pointer" aria-label={`Add to ${m}`}><Icon name="plus" size={18} stroke={3} /></button>
+                  <button onClick={() => setAdding(m)} className="h-8 w-8 rounded-lg btn-primary grid place-items-center active:scale-90 transition cursor-pointer" aria-label={`Add to ${m}`}><Icon name="plus" size={18} stroke={3} /></button>
                 </div>
               </div>
               {items.length > 0 && (
@@ -171,7 +171,7 @@ function FoodRow({ f, onAdd }: { f: Food; onAdd: (food: Food, mult: number, serv
           </div>
         )}
         <div className="flex-1" />
-        <button disabled={!mult} onClick={() => onAdd(f, mult, servingText)} className="h-8 px-3 rounded-lg bg-accent text-black text-xs font-bold flex items-center gap-1 active:scale-95 transition disabled:opacity-30 cursor-pointer" aria-label={`Add ${f.name}`}>
+        <button disabled={!mult} onClick={() => onAdd(f, mult, servingText)} className="h-8 px-3 rounded-lg btn-primary text-xs font-bold flex items-center gap-1 active:scale-95 transition disabled:opacity-30 cursor-pointer" aria-label={`Add ${f.name}`}>
           <Icon name="plus" size={14} stroke={3} /> Add
         </button>
       </div>
@@ -301,7 +301,7 @@ function AddFood({ meal, date, onClose, onAdded }: { meal: Meal | null; date: st
           {local.length > 0 && (
             <div>
               {mode === 'search' && <Label>Common foods</Label>}
-              <div className="divide-y divide-line rounded-xl border border-line overflow-hidden">
+              <div className="divide-y divide-white/[.06] rounded-2xl surface overflow-hidden">
                 {local.slice(0, q ? 20 : 12).map((x) => <FoodRow key={x.id} f={x} onAdd={add} />)}
               </div>
             </div>
@@ -318,7 +318,7 @@ function AddFood({ meal, date, onClose, onAdded }: { meal: Meal | null; date: st
                 <>
                   {err && <div className="text-xs text-mute mb-2">{err}</div>}
                   {online.length > 0 ? (
-                    <div className="divide-y divide-line rounded-xl border border-line overflow-hidden">
+                    <div className="divide-y divide-white/[.06] rounded-2xl surface overflow-hidden">
                       {online.map((x) => <FoodRow key={x.id} f={x} onAdd={add} />)}
                     </div>
                   ) : (

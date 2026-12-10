@@ -7,7 +7,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div>
       <div className="text-[11px] font-bold uppercase tracking-[.14em] text-mute mb-2 px-1">{title}</div>
-      <div className="rounded-2xl bg-card border border-line divide-y divide-line overflow-hidden">{children}</div>
+      <div className="rounded-3xl surface divide-y divide-white/[.06] overflow-hidden">{children}</div>
     </div>
   )
 }
@@ -15,7 +15,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 function Row({ label, sub, right, onClick, danger }: { label: string; sub?: string; right?: ReactNode; onClick?: () => void; danger?: boolean }) {
   const Comp = onClick ? 'button' : 'div'
   return (
-    <Comp onClick={onClick} className={`w-full flex items-center gap-3 px-4 py-3.5 text-left ${onClick ? 'hover:bg-card2 cursor-pointer' : ''}`}>
+    <Comp onClick={onClick} className={`w-full flex items-center gap-3 px-4 py-3.5 min-h-14 text-left transition ${onClick ? 'hover:bg-white/[.04] active:bg-white/[.06] cursor-pointer' : ''}`}>
       <div className="flex-1 min-w-0">
         <div className={`text-sm font-semibold ${danger ? 'text-bad' : ''}`}>{label}</div>
         {sub && <div className="text-xs text-mute mt-0.5">{sub}</div>}
@@ -46,7 +46,7 @@ export default function Settings() {
   return (
     <div className="pb-12">
       <ScreenHeader title="Settings" onBack={nav.pop} />
-      <div className="px-4 pt-5 space-y-6">
+      <div className="px-5 pt-5 space-y-6 stagger">
         <Section title="Account">
           <Row label="Profile" sub="Photo, name, friends" onClick={() => nav.push({ kind: 'profile' })} />
           <Row label="Body & goal" sub="Height, weight, goal, activity level" onClick={() => nav.push({ kind: 'bodyGoal' })} />

@@ -59,7 +59,8 @@ export default function App() {
     <Nav.Provider value={{ tab, setTab, sub, stack, push, pop }}>
       <div className="h-full w-full flex items-center justify-center sm:py-6">
         <div id="phone" className="relative h-full sm:h-[min(860px,100%)] w-full sm:w-[400px] bg-ink sm:rounded-[2.6rem] sm:border sm:border-zinc-800 sm:shadow-[0_30px_120px_-20px_rgba(77,163,255,.15)] overflow-hidden flex flex-col">
-          <main key={tab + (sub ?? '')} className="flex-1 overflow-y-auto no-scrollbar animate-fadein pb-4">
+          <div className="aurora" aria-hidden />
+          <main key={tab + (sub ?? '')} className="relative z-10 flex-1 overflow-y-auto no-scrollbar animate-fadein pb-4">
             {tab === 'home' && <Home />}
             {tab === 'train' && <Train />}
             {tab === 'progress' && <Progress />}
@@ -69,20 +70,21 @@ export default function App() {
           </main>
 
           {s.activeWorkout && !workoutOpen && (
-            <button onClick={() => push({ kind: 'workout' })} className="mx-3 mb-2 rounded-2xl bg-accent text-black px-4 py-3 flex items-center gap-3 font-bold animate-slideup cursor-pointer">
+            <button onClick={() => push({ kind: 'workout' })} className="relative z-10 mx-3 mb-2 rounded-2xl btn-primary px-4 py-3 flex items-center gap-3 font-bold animate-slideup cursor-pointer">
               <span className="h-2.5 w-2.5 rounded-full bg-black animate-pulse" />
               <span className="flex-1 text-left">{s.activeWorkout.name} in progress</span>
               <span className="text-xs uppercase tracking-wider">Resume ›</span>
             </button>
           )}
 
-          <nav className="border-t border-line bg-[#0c0c0f]/95 backdrop-blur px-1 pt-1.5 pb-[max(env(safe-area-inset-bottom),8px)] grid grid-cols-6">
+          <nav className="relative z-10 border-t border-white/[.06] bg-[#05070c]/80 backdrop-blur-xl px-1.5 pt-1.5 pb-[max(env(safe-area-inset-bottom),8px)] grid grid-cols-6" aria-label="Main">
             {TABS.map((t) => {
               const on = tab === t.id
               return (
-                <button key={t.id} onClick={() => setTab(t.id)} className={`flex flex-col items-center gap-0.5 py-1 rounded-xl transition cursor-pointer ${on ? 'text-accent' : 'text-zinc-500 hover:text-zinc-300'}`}>
-                  <span className={`transition ${on ? 'scale-110 -translate-y-0.5' : ''}`}><Icon name={t.icon} size={22} stroke={on ? 2.4 : 2} /></span>
-                  <span className="text-[10px] font-bold tracking-wide">{t.label}</span>
+                <button key={t.id} onClick={() => setTab(t.id)} aria-current={on ? 'page' : undefined} className={`relative flex flex-col items-center gap-1 py-1.5 min-h-12 rounded-2xl transition duration-200 cursor-pointer ${on ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'}`}>
+                  {on && <span className="absolute top-0.5 h-8 w-12 rounded-full bg-accent/15 blur-[1px] animate-pop" aria-hidden />}
+                  <span className={`relative transition duration-200 ${on ? 'text-accent' : ''}`}><Icon name={t.icon} size={22} stroke={on ? 2.3 : 1.9} /></span>
+                  <span className="relative text-[11px] font-semibold">{t.label}</span>
                 </button>
               )
             })}

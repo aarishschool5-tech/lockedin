@@ -17,7 +17,7 @@ export default function Progress() {
   return (
     <div>
       <ScreenHeader title="Progress" />
-      <div className="px-5 pt-5 space-y-5">
+      <div className="px-5 pt-5 space-y-5 stagger">
         <Segmented options={[{ v: 'lifts', label: 'Lifts' }, { v: 'prs', label: 'PR Board' }, { v: 'weight', label: 'Weight' }]} value={v} onChange={setV} />
         {v === 'lifts' && <Lifts />}
         {v === 'prs' && <PRs />}
@@ -281,7 +281,7 @@ function Weight() {
       </Card>
       <Photos />
       <Label>Recent entries</Label>
-      <div className="rounded-2xl border border-line overflow-hidden divide-y divide-line">
+      <div className="rounded-3xl surface overflow-hidden divide-y divide-white/[.06]">
         {[...series].reverse().slice(0, 7).map((e) => (
           <div key={e.date} className="flex justify-between px-3 py-2.5 bg-card text-sm">
             <span className="text-mute">{relDay(e.date)}</span>

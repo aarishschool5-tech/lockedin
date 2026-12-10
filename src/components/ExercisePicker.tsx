@@ -51,9 +51,9 @@ export default function ExercisePicker({ open, onClose, onPick, exclude = [] }: 
       {groups.map((g) => (
         <div key={g.mu} className="mt-3">
           <Label>{g.mu}</Label>
-          <div className="divide-y divide-line rounded-xl border border-line overflow-hidden">
+          <div className="divide-y divide-white/[.06] rounded-2xl surface overflow-hidden">
             {g.items.map((e) => (
-              <button key={e.id} onClick={() => { onPick(e.id); onClose() }} className="w-full text-left px-3 py-3 bg-card hover:bg-card2 flex items-center justify-between cursor-pointer">
+              <button key={e.id} onClick={() => { onPick(e.id); onClose() }} className="w-full text-left px-3 py-3 hover:bg-white/[.04] flex items-center justify-between cursor-pointer">
                 <span className="text-sm font-semibold">{e.name}</span>
                 <span className="text-[10px] text-mute">{e.custom ? 'CUSTOM' : e.bw ? 'BODYWEIGHT' : ''}</span>
               </button>
