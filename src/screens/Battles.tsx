@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../lib/store'
 import { useNav, Card, Btn, ScreenHeader, Label, Avatar, Confetti, Segmented, Chips, chartTooltip } from '../components/ui'
 import { globalBoard, type GlobalMetric, type GlobalPlayer } from '../lib/global'
+import { ArenaIntro, VsIntro } from '../components/BattleFX'
 import { Icon } from '../components/Icon'
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts'
 import { record, BATTLE_META, battleActive, battleEnd, battleResult, battleScore, battleSeries, daysLeft, exName, sharedLifts } from '../lib/score'
@@ -22,8 +23,11 @@ export default function Battles() {
   const r = record(s)
   const total = r.W + r.L + r.D
   const [view, setView] = useState<'mine' | 'global'>('mine')
+  const [intro, setIntro] = useState(() => !sessionStorage.getItem('lockedin.arena'))
+  const endIntro = () => { sessionStorage.setItem('lockedin.arena', '1'); setIntro(false) }
   return (
     <div>
+      {intro && <ArenaIntro onDone={endIntro} />}
       <ScreenHeader title="Battles" right={<Btn size="sm" onClick={() => nav.push({ kind: 'newBattle' })}>+ Challenge</Btn>} />
       <div className="px-5 pt-5">
         <Segmented value={view} onChange={setView} options={[{ v: 'mine', label: 'My battles' }, { v: 'global', label: 'Global leaderboard' }]} />
@@ -421,13 +425,27 @@ export function NewBattle({ opponentId }: { opponentId?: string }) {
       messages: [{ id: uid(), userId: opp, text: 'Challenge accepted. 😤', ts: Date.now() }],
     }
     set((x) => ({ ...x, battles: [b, ...x.battles] }))
-    toast(`${s.people[opp].name} accepted! ⚔️`)
+    setStarting(b)
+  }
+  const [starting, setStarting] = useState<Battle | null>(null)
+  const afterVs = () => {
+    if (!starting) return
+    toast(`${s.people[starting.b].name} accepted the challenge`)
     nav.pop()
-    nav.push({ kind: 'battle', id: b.id })
+    nav.push({ kind: 'battle', id: starting.id })
   }
 
   return (
     <div className="pb-10">
+      {starting && (
+        <VsIntro
+          me={s.people[s.meId]}
+          opp={s.people[starting.b]}
+          title={BATTLE_META[starting.type].name + (starting.type === 'liftoff' ? ` · ${exName(s, starting.liftId ?? 'bench')}` : '')}
+          sub={`${starting.weeks} week${starting.weeks > 1 ? 's' : ''} · starts today`}
+          onDone={afterVs}
+        />
+      )}
       <ScreenHeader title="New battle" sub="Pick your opponent and your weapon" onBack={nav.pop} />
       <div className="px-4 pt-4 space-y-5">
         <div>
