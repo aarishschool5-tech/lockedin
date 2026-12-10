@@ -1,11 +1,10 @@
-import type { State, WExercise, Workout, Battle } from './types'
+import type { DayPlan, State, WExercise, Workout, Battle } from './types'
 import { lastSets, detectPRs, battleScore, daysLeft, BATTLE_META } from './score'
 import { todayStr, dayIdx, uid } from './util'
 
-export function newExerciseEntry(s: State, exId: string, planned?: { w: number; r: number }[]): WExercise {
+export function newExerciseEntry(s: State, exId: string): WExercise {
   const last = lastSets(s, s.meId, exId)
   if (last) return { exId, sets: last.sets.map((x) => ({ w: x.w, r: x.r, done: false })) }
-  if (planned?.length) return { exId, sets: planned.map((x) => ({ w: x.w, r: x.r, done: false })) }
   return { exId, sets: [0, 1, 2].map(() => ({ w: 0, r: 8, done: false })) }
 }
 
@@ -14,8 +13,17 @@ export function startWorkout(s: State, label?: string, exIds?: string[]): State 
   const day = s.schedules[s.meId].days[dayIdx(todayStr())]
   const name = label ?? (day.label === 'Rest' ? 'Free Session' : day.label)
   const ids = exIds ?? (day.label === 'Rest' ? [] : day.exIds)
-  const targets = s.schedules[s.meId].days.find((d) => d.label === name)?.targets ?? day.targets
-  return { ...s, activeWorkout: { name, startedAt: Date.now(), exercises: ids.map((id) => newExerciseEntry(s, id, targets?.[id])) } }
+  const plan = s.schedules[s.meId].days.find((d) => d.label === name && d.exIds.join() === ids.join()) ?? (exIds ? undefined : day)
+  return { ...s, activeWorkout: { name, startedAt: Date.now(), goals: plan ? dayGoals(plan) : undefined, exercises: ids.map((id) => newExerciseEntry(s, id)) } }
+}
+
+/** Ideal sets & reps for a split day (older imports stored planned sets instead) */
+export function dayGoals(d: DayPlan): Record<string, string> | undefined {
+  if (d.goals && Object.keys(d.goals).length) return d.goals
+  if (!d.targets) return undefined
+  const g: Record<string, string> = {}
+  for (const [id, sets] of Object.entries(d.targets)) if (sets.length) g[id] = `${sets.length} × ${sets[0].r}`
+  return Object.keys(g).length ? g : undefined
 }
 
 export function finishWorkout(s: State): { s: State; workout: Workout | null; prs: ReturnType<typeof detectPRs> } {

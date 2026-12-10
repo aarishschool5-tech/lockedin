@@ -1,18 +1,16 @@
 // Turns a pasted or uploaded workout doc into days and exercises.
 // Understands things like:
 //   Monday - Push            Day 1: Pull            # Legs            Wed: Rest
-//   - Bench Press 3x8 @ 185  Incline DB press 3 sets of 10   Squat 225x5x3   RDL 135x8, 155x8, 175x6
+//   - Bench Press 3x8-12      Incline DB press 3 sets of 10   Squat 225x5x3   Dips 3xF   RDL 135x8, 155x8, 175xF
 import type { Exercise, Muscle } from './types'
 import { EXERCISES } from './data'
 
-export interface ParsedSet { w: number | null; r: number }
 export interface ParsedExercise {
   raw: string
   name: string
   exId: string | null // matched library/custom exercise, or null = will be created
   muscle: Muscle
-  sets: ParsedSet[]
-  unit: 'lb' | 'kg' | null // unit written in the doc, if any
+  goal: string | null // e.g. "3 × 8–12", "3 sets to failure"
 }
 export interface ParsedDay { label: string; weekday: number | null; rest: boolean; exercises: ParsedExercise[] }
 export interface ParseResult { title: string | null; days: ParsedDay[]; skipped: string[] }
@@ -90,59 +88,57 @@ export function guessMuscle(name: string): Muscle {
   return 'Core'
 }
 
-/** Pulls sets out of a line. Returns the sets and the line with the set text removed. */
-function parseSets(line: string): { sets: ParsedSet[]; rest: string; unit: 'lb' | 'kg' | null } {
+// a rep target: 8, 8-12, F / failure / AMRAP
+const REP = String.raw`(\d{1,3}(?:\s*[-–]\s*\d{1,3})?|f|failure|amrap)`
+const isFail = (r: string) => /^(f|failure|amrap)$/i.test(r.trim())
+const fmtReps = (r: string) => (isFail(r) ? 'failure' : r.replace(/\s*[-–]\s*/, '–'))
+const fmtSpec = (n: number, r: string) =>
+  isFail(r) ? (n === 1 ? '1 set to failure' : `${n} sets to failure`) : `${n} × ${fmtReps(r)}`
+
+/**
+ * Reads the sets/reps goal from a line ("3x8-12", "3 sets of 10", "3xF", "225x5x3", "135x8, 155x8, 175xF")
+ * and returns it as display text, plus the line with that text (and any weights) removed.
+ */
+function parseGoal(line: string): { goal: string | null; rest: string } {
   let rest = ` ${line} `
-  let unit: 'lb' | 'kg' | null = null
-  const unitM = rest.match(/\d\s*(lbs?|pounds|kgs?|kilos?)\b/i)
-  if (unitM) unit = /k/i.test(unitM[1]) ? 'kg' : 'lb'
-  const W = String.raw`(\d+(?:\.\d+)?)\s*(?:lbs?|pounds|kgs?|kilos?)?`
   const X = String.raw`\s*[x×*]\s*`
-  const sets: ParsedSet[] = []
-  const atWeight = () => {
-    const m = rest.match(new RegExp(String.raw`(?:@|\bat\b|\bwith\b)\s*${W}`, 'i')) ?? rest.match(/\b(\d+(?:\.\d+)?)\s*(?:lbs?|pounds|kgs?|kilos?)\b/i)
-    if (!m) return null
-    rest = rest.replace(m[0], ' ')
-    return Number(m[1])
+  const WT = String.raw`(?:@|\bat\b)?\s*\d+(?:\.\d+)?\s*(?:lbs?|pounds|kgs?|kilos?)\b|(?:@|\bat\b)\s*\d+(?:\.\d+)?`
+  const strip = (s: string) => { rest = rest.replace(s, ' ') }
+  const specs: string[] = []
+
+  // weight x reps x sets: "225x5x3"
+  let m = rest.match(new RegExp(String.raw`\b(\d+(?:\.\d+)?)\s*(?:lbs?|kgs?)?${X}${REP}${X}(\d{1,2})\b`, 'i'))
+  if (m && Number(m[1]) > 15) { strip(m[0]); specs.push(fmtSpec(Number(m[3]), m[2])) }
+
+  // "3 sets of 8-12" / "3 sets x F" / "3 sets to failure"
+  for (const g of [...rest.matchAll(new RegExp(String.raw`\b(\d{1,2})\s*sets?\s*(?:of|x|×|to|till|until)?\s*${REP}\b\s*(?:reps?)?`, 'gi'))]) {
+    strip(g[0]); specs.push(fmtSpec(Number(g[1]), g[2]))
   }
 
-  // "3 sets of 8(-12)" / "3 sets x 8"
-  let m = rest.match(/\b(\d{1,2})\s*sets?\s*(?:of|x|×)?\s*(\d{1,3})(?:\s*[-–]\s*\d{1,3})?\s*(?:reps?)?/i)
-  if (m) {
-    rest = rest.replace(m[0], ' ')
-    const w = atWeight()
-    for (let i = 0; i < Math.min(Number(m[1]), 12); i++) sets.push({ w, r: Number(m[2]) })
-    return { sets, rest, unit }
-  }
-  // weight x reps x sets: "225x5x3"
-  m = rest.match(new RegExp(String.raw`\b(\d+(?:\.\d+)?)\s*(?:lbs?|kgs?)?${X}(\d{1,3})${X}(\d{1,2})\b`, 'i'))
-  if (m && Number(m[1]) > 15) {
-    rest = rest.replace(m[0], ' ')
-    for (let i = 0; i < Math.min(Number(m[3]), 12); i++) sets.push({ w: Number(m[1]), r: Number(m[2]) })
-    return { sets, rest, unit }
-  }
-  // list of "weight x reps" (or sets x reps): "135x8, 155x8, 175x6" / "3x8-10 @ 185"
-  const pairs = [...rest.matchAll(new RegExp(String.raw`\b(\d+(?:\.\d+)?)\s*(?:lbs?|kgs?)?${X}(\d{1,3})(?:\s*[-–]\s*\d{1,3})?\b`, 'gi'))]
+  // "a x b" pairs: sets x reps when a is small, otherwise weight x reps
+  const pairs = [...rest.matchAll(new RegExp(String.raw`\b(\d+(?:\.\d+)?)\s*(?:lbs?|kgs?)?${X}${REP}(?![\w])`, 'gi'))]
   if (pairs.length) {
-    for (const p of pairs) rest = rest.replace(p[0], ' ')
-    const a = Number(pairs[0][1])
-    if (pairs.length === 1 && a <= 10) {
-      // sets x reps
-      const w = atWeight()
-      for (let i = 0; i < a; i++) sets.push({ w, r: Number(pairs[0][2]) })
-    } else {
-      for (const p of pairs) sets.push({ w: Number(p[1]), r: Number(p[2]) })
+    pairs.forEach((p) => strip(p[0]))
+    const small = pairs.filter((p) => Number(p[1]) <= 10)
+    const heavy = pairs.filter((p) => Number(p[1]) > 10)
+    small.forEach((p) => specs.push(fmtSpec(Number(p[1]), p[2])))
+    if (heavy.length) {
+      const reps = heavy.map((p) => p[2])
+      specs.push(reps.every((r) => r === reps[0]) ? fmtSpec(reps.length, reps[0]) : `${reps.length} sets: ${reps.map(fmtReps).join(', ')}`)
     }
-    return { sets, rest, unit }
   }
-  // "10 reps" alone
-  m = rest.match(/\b(\d{1,3})\s*reps?\b/i)
-  if (m) {
-    rest = rest.replace(m[0], ' ')
-    const w = atWeight()
-    sets.push({ w, r: Number(m[1]) })
+
+  // "10 reps", or a bare "F" / "to failure" / "AMRAP"
+  if (!specs.length) {
+    m = rest.match(/\b(\d{1,3}(?:\s*[-–]\s*\d{1,3})?)\s*reps?\b/i)
+    if (m) { strip(m[0]); specs.push(`${fmtReps(m[1])} reps`) }
   }
-  return { sets, rest, unit }
+  m = rest.match(/(?:^|[\s,+(])(?:to\s+failure|failure|amrap|f)(?=[\s,)]|$)/i)
+  if (m) { strip(m[0]); if (!specs.some((x) => /failure/.test(x))) specs.push(specs.length ? 'last set to failure' : 'to failure') }
+
+  // drop weights and leftover joiners
+  rest = rest.replace(new RegExp(WT, 'gi'), ' ').replace(/\s\+\s/g, ' ')
+  return { goal: specs.length ? specs.join(' + ') : null, rest }
 }
 
 const cleanName = (x: string) =>
@@ -197,18 +193,18 @@ export function parseWorkoutDoc(text: string, library: Exercise[]): ParseResult 
       continue
     }
     const body = line.replace(BULLET, '')
-    const { sets, rest, unit } = parseSets(body)
+    const { goal, rest } = parseGoal(body)
     const name = cleanName(rest)
     if (!name || !/[a-z]/i.test(name) || name.length > 48) {
       skipped.push(line.trim())
       continue
     }
     const ex = matchExercise(name, library)
-    if (!ex && !sets.length && !days.length && !title && !BULLET.test(line) && name.split(' ').length <= 5) {
+    if (!ex && !goal && !days.length && !title && !BULLET.test(line) && name.split(' ').length <= 5) {
       title = cap(name) // first line of the doc, e.g. "My Summer Split"
       continue
     }
-    if (!ex && !sets.length && name.split(' ').length > 5) {
+    if (!ex && !goal && name.split(' ').length > 5) {
       skipped.push(line.trim()) // probably a sentence, not an exercise
       continue
     }
@@ -216,7 +212,7 @@ export function parseWorkoutDoc(text: string, library: Exercise[]): ParseResult 
       cur = { label: 'Workout', weekday: null, rest: false, exercises: [] }
       days.push(cur)
     }
-    cur.exercises.push({ raw: line.trim(), name: ex?.name ?? cap(name), exId: ex?.id ?? null, muscle: ex?.muscle ?? guessMuscle(name), sets, unit })
+    cur.exercises.push({ raw: line.trim(), name: ex?.name ?? cap(name), exId: ex?.id ?? null, muscle: ex?.muscle ?? guessMuscle(name), goal })
   }
   return { title, days: days.filter((d) => d.rest || d.exercises.length), skipped }
 }

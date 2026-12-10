@@ -6,7 +6,7 @@ import { Icon } from '../components/Icon'
 import ExercisePicker from '../components/ExercisePicker'
 import { TEMPLATES } from '../lib/data'
 import { exName, userWorkouts, workoutVolume, detectPRs, didWorkout, lastSets, isScheduled } from '../lib/score'
-import { startWorkout } from '../lib/actions'
+import { startWorkout, dayGoals } from '../lib/actions'
 import { DAY_NAMES, todayStr, dayIdx, addDays, fmtVol, fmtDate, roundW, parseDate, toDateStr } from '../lib/util'
 import type { DayPlan } from '../lib/types'
 
@@ -104,10 +104,14 @@ export default function Train() {
                     {plan.exIds.map((id) => {
                       const last = lastSets(s, s.meId, id)
                       const top = last?.sets.reduce((a, b) => (b.w > a.w ? b : a), last.sets[0])
+                      const goal = dayGoals(plan)?.[id]
                       return (
-                        <div key={id} className="flex items-center justify-between py-2.5">
-                          <span className="text-sm font-semibold">{exName(s, id)}</span>
-                          <span className="text-xs text-mute num">{last && top ? `${last.sets.length} × ${top.r} · ${top.w ? `${roundW(top.w, u)} ${u}` : 'BW'}` : 'New'}</span>
+                        <div key={id} className="flex items-center justify-between gap-3 py-2.5">
+                          <div className="min-w-0">
+                            <div className="text-sm font-semibold">{exName(s, id)}</div>
+                            {goal && <div className="text-[11px] font-semibold text-sky/80 num mt-0.5">{goal}</div>}
+                          </div>
+                          <span className="text-xs text-mute num shrink-0">{last && top ? `${last.sets.length} × ${top.r} · ${top.w ? `${roundW(top.w, u)} ${u}` : 'BW'}` : 'New'}</span>
                         </div>
                       )
                     })}

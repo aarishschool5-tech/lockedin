@@ -140,6 +140,9 @@ export default function WorkoutLogger() {
                     {exName(s, e.exId)}
                     <Icon name="edit" size={13} className="text-zinc-600 group-hover:text-zinc-300" />
                   </button>
+                  {a.goals?.[e.exId] && (
+                    <div className="text-xs font-bold text-sky num mt-0.5">Goal: {a.goals[e.exId]}</div>
+                  )}
                   <div className="text-[11px] text-mute">
                     {info?.muscle}
                     {last ? ` · last ${fmtDate(last.date)}` : ' · first time 🆕'}

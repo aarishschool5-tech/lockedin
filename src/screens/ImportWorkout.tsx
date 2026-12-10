@@ -5,7 +5,7 @@ import { Icon } from '../components/Icon'
 import { parseWorkoutDoc, readDocFile, matchExercise, type ParsedDay, type ParsedExercise } from '../lib/importWorkout'
 import { allExercises } from '../lib/score'
 import { newExerciseEntry } from '../lib/actions'
-import { fromDisp, roundW, uid } from '../lib/util'
+import { uid } from '../lib/util'
 import type { DayPlan, Exercise, State } from '../lib/types'
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -93,11 +93,10 @@ export default function ImportWorkout() {
     list.forEach(idFor)
     return [{ ...x, customExercises: [...x.customExercises, ...created] }, idFor]
   }
-  const kg = (e: ParsedExercise, w: number | null) => (w === null ? 0 : fromDisp(w, e.unit ?? u))
-  const targetsOf = (d: Draft, idFor: (e: ParsedExercise) => string) => {
-    const t: Record<string, { w: number; r: number }[]> = {}
-    for (const e of d.exercises) if (e.sets.length) t[idFor(e)] = e.sets.map((st) => ({ w: kg(e, st.w), r: st.r }))
-    return Object.keys(t).length ? t : undefined
+  const goalsOf = (d: Draft, idFor: (e: ParsedExercise) => string) => {
+    const g: Record<string, string> = {}
+    for (const e of d.exercises) if (e.goal) g[idFor(e)] = e.goal
+    return Object.keys(g).length ? g : undefined
   }
 
   const saveSplit = () => {
@@ -108,7 +107,7 @@ export default function ImportWorkout() {
         if (d.weekday === null) continue
         days[d.weekday] = d.day.rest
           ? { label: 'Rest', exIds: [] }
-          : { label: d.label.trim() || 'Workout', exIds: [...new Set(d.exercises.map(idFor))], targets: targetsOf(d, idFor) }
+          : { label: d.label.trim() || 'Workout', exIds: [...new Set(d.exercises.map(idFor))], goals: goalsOf(d, idFor) }
       }
       return { ...x, schedules: { ...x.schedules, [x.meId]: { template: 'Custom', name: splitName.trim() || undefined, days } } }
     })
@@ -119,30 +118,21 @@ export default function ImportWorkout() {
   const startNow = (d: Draft) => {
     set((x0) => {
       const [x, idFor] = withExercises(x0, d.exercises)
-      const entries = d.exercises.map((e) => {
-        const id = idFor(e)
-        const fromDoc = e.sets.length ? e.sets.map((st) => ({ w: kg(e, st.w), r: st.r })) : undefined
-        return fromDoc ? { exId: id, sets: fromDoc.map((st) => ({ ...st, done: false })) } : newExerciseEntry(x, id)
-      })
+      const entries = d.exercises.map((e) => newExerciseEntry(x, idFor(e)))
+      const goals = goalsOf(d, idFor)
       const active = x.activeWorkout
       return {
         ...x,
         activeWorkout: active
-          ? { ...active, exercises: [...active.exercises, ...entries] }
-          : { name: d.label.trim() || 'Workout', startedAt: Date.now(), exercises: entries },
+          ? { ...active, goals: { ...(active.goals ?? {}), ...(goals ?? {}) }, exercises: [...active.exercises, ...entries] }
+          : { name: d.label.trim() || 'Workout', startedAt: Date.now(), goals, exercises: entries },
       }
     })
     nav.pop()
     nav.push({ kind: 'workout' })
   }
 
-  const setsText = (e: ParsedExercise) => {
-    if (!e.sets.length) return 'Sets not listed'
-    const same = e.sets.every((x) => x.w === e.sets[0].w && x.r === e.sets[0].r)
-    const disp = (v: number) => roundW(fromDisp(v, e.unit ?? u), u)
-    const w = (v: number | null) => (v === null ? '' : ` @ ${disp(v)} ${u}`)
-    return same ? `${e.sets.length} × ${e.sets[0].r}${w(e.sets[0].w)}` : e.sets.map((x) => `${x.w === null ? '–' : disp(x.w)}×${x.r}`).join(', ') + ` ${u}`
-  }
+  const setsText = (e: ParsedExercise) => (e.goal ? `Goal: ${e.goal}` : 'No sets or reps listed')
 
   return (
     <div className="pb-16">
@@ -170,8 +160,8 @@ export default function ImportWorkout() {
           {showHelp && (
             <Card className="text-sm text-zinc-300 space-y-1.5">
               <div>Put each workout under a heading, like <b>Monday - Push</b>, <b>Day 2: Pull</b> or just <b>Legs</b>.</div>
-              <div>One exercise per line. Sets can be written as <b>3x8</b>, <b>3 sets of 10</b>, <b>3x8 @ 185</b>, <b>225x5x3</b> or <b>135x8, 155x8</b>.</div>
-              <div>Weights are read as {u} unless the doc says lb or kg.</div>
+              <div>One exercise per line. Sets and reps like <b>3x8</b>, <b>3x8-12</b>, <b>3 sets of 10</b> or <b>3xF</b> (F = to failure) become that lift's goal.</div>
+              <div>Only exercise names go into your split. Weights in the doc are ignored; you log those during the workout.</div>
             </Card>
           )}
         </div>

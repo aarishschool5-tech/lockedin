@@ -98,7 +98,9 @@ export interface Food {
 export interface DayPlan {
   label: string // 'Rest' means rest day
   exIds: string[]
-  /** planned sets per exercise (kg), e.g. from an imported doc; used when there's no history yet */
+  /** ideal sets & reps per exercise, shown under the lift name, e.g. "3 × 8–12" */
+  goals?: Record<string, string>
+  /** @deprecated older imports stored planned sets here */
   targets?: Record<string, { w: number; r: number }[]>
 }
 
@@ -157,6 +159,8 @@ export interface Measurement {
 export interface ActiveWorkout {
   name: string
   startedAt: number
+  /** ideal sets & reps for this day's lifts, from the split */
+  goals?: Record<string, string>
   exercises: WExercise[]
 }
 
