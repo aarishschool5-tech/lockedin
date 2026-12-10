@@ -1,120 +1,61 @@
 import { useState } from 'react'
 import { useStore } from '../lib/store'
-import { useNav, Card, Btn, ScreenHeader, Label, Avatar, Toggle, Segmented, Input, Sheet } from '../components/ui'
+import { useNav, Card, Btn, ScreenHeader, Label, Avatar, Input, Sheet } from '../components/ui'
 import { Icon } from '../components/Icon'
-import NumField from '../components/NumField'
+import { ResponsiveContainer, PieChart, Pie, Cell } from 'recharts'
 import { AVATARS, MOCK_DISCOVER } from '../lib/data'
 import { weightOn, targetsFor, computeScore } from '../lib/score'
-import { roundW, fromDisp, todayStr, cmToIn } from '../lib/util'
-import type { Goal, Person } from '../lib/types'
-
-const ACTIVITY: [number, string][] = [[1.2, 'Desk'], [1.375, 'Light'], [1.55, 'Active'], [1.725, 'Very']]
+import { roundW, fromDisp } from '../lib/util'
+import { pickImage, readImage } from '../lib/image'
+import type { Person } from '../lib/types'
 
 export default function Profile() {
-  const { s, set, reset, toast } = useStore()
+  const { s, set, toast } = useStore()
   const nav = useNav()
   const me = s.people[s.meId]
-  const u = s.settings.unit
   const [addOpen, setAddOpen] = useState(false)
-  const [confirmReset, setConfirmReset] = useState(false)
-  const tgt = targetsFor(s, s.meId)
-
+  const [emojiOpen, setEmojiOpen] = useState(false)
   const updMe = (patch: Partial<Person>) => set((x) => ({ ...x, people: { ...x.people, [x.meId]: { ...x.people[x.meId], ...patch } } }))
-  const setPriv = (k: keyof typeof s.settings.privacy, v: boolean) => set((x) => ({ ...x, settings: { ...x.settings, privacy: { ...x.settings.privacy, [k]: v } } }))
-  const imperial = u === 'lb'
+
+  const upload = async () => {
+    const f = await pickImage()
+    if (!f) return
+    try {
+      updMe({ photo: await readImage(f, 320, 0.85, true) })
+      toast('Profile photo updated')
+    } catch {
+      toast("Couldn't read that image")
+    }
+  }
 
   return (
     <div className="pb-12">
-      <ScreenHeader title="Profile" sub="Settings & friends" onBack={nav.pop} />
-      <div className="px-4 pt-4 space-y-5">
-        <Card>
-          <div className="flex items-center gap-3">
-            <Avatar p={me} size={64} ring />
-            <div className="flex-1 space-y-2">
-              <Input value={me.name} onChange={(e) => updMe({ name: e.target.value || 'You' })} className="!font-black !text-lg" />
-              <div className="text-xs text-mute">Score {computeScore(s, s.meId).total} · {me.handle}</div>
-            </div>
+      <ScreenHeader title="Profile" onBack={nav.pop} right={<button onClick={() => nav.push({ kind: 'settings' })} className="p-1.5 rounded-lg hover:bg-card2 cursor-pointer" aria-label="Settings"><Icon name="gear" /></button>} />
+      <div className="px-5 pt-6 space-y-6">
+        <div className="flex flex-col items-center">
+          <button onClick={upload} className="relative cursor-pointer group" aria-label="Change profile photo">
+            <Avatar p={me} size={104} ring />
+            <span className="absolute bottom-0 right-0 h-9 w-9 rounded-full bg-accent text-black grid place-items-center border-4 border-ink group-active:scale-90 transition">
+              <Icon name="camera" size={16} stroke={2.4} />
+            </span>
+          </button>
+          <div className="flex gap-4 mt-3 text-xs font-semibold">
+            <button className="text-accent cursor-pointer" onClick={upload}>{me.photo ? 'Change photo' : 'Upload photo'}</button>
+            {me.photo && <button className="text-mute cursor-pointer" onClick={() => updMe({ photo: undefined })}>Remove</button>}
+            {!me.photo && <button className="text-mute cursor-pointer" onClick={() => setEmojiOpen(!emojiOpen)}>Pick emoji</button>}
           </div>
-          <div className="flex gap-1.5 mt-3 overflow-x-auto no-scrollbar">
-            {AVATARS.map((a) => (
-              <button key={a} onClick={() => updMe({ avatar: a })} className={`shrink-0 h-10 w-10 rounded-full text-xl cursor-pointer ${me.avatar === a ? 'bg-accent/25 ring-2 ring-accent' : 'bg-card2'}`}>{a}</button>
-            ))}
-          </div>
-        </Card>
-
-        <div>
-          <Label>Body & goal</Label>
-          <Card className="space-y-3">
-            <div className="grid grid-cols-3 gap-2">
-              <div>
-                <div className="text-[10px] uppercase font-bold text-mute mb-1">Height ({imperial ? 'in' : 'cm'})</div>
-                <NumField value={imperial ? Math.round(cmToIn(me.heightCm)) : me.heightCm} onCommit={(v) => v && updMe({ heightCm: imperial ? v * 2.54 : v })} />
-              </div>
-              <div>
-                <div className="text-[10px] uppercase font-bold text-mute mb-1">Weight ({u})</div>
-                <NumField
-                  value={roundW(weightOn(s, s.meId), u)}
-                  onCommit={(v) => v && set((x) => ({ ...x, weights: [...x.weights.filter((w) => !(w.userId === x.meId && w.date === todayStr())), { userId: x.meId, date: todayStr(), kg: Math.round(fromDisp(v, u) * 10) / 10 }] }))}
-                />
-              </div>
-              <div>
-                <div className="text-[10px] uppercase font-bold text-mute mb-1">Age</div>
-                <NumField value={me.age} onCommit={(v) => v && updMe({ age: Math.round(v) })} />
-              </div>
+          {emojiOpen && !me.photo && (
+            <div className="flex gap-1.5 mt-3 flex-wrap justify-center animate-fadein">
+              {AVATARS.map((a) => (
+                <button key={a} onClick={() => updMe({ avatar: a })} className={`h-10 w-10 rounded-full text-xl cursor-pointer ${me.avatar === a ? 'bg-accent/25 ring-2 ring-accent' : 'bg-card2'}`}>{a}</button>
+              ))}
             </div>
-            <div>
-              <div className="text-[10px] uppercase font-bold text-mute mb-1">Goal weight ({u})</div>
-              <NumField value={roundW(me.goalWeightKg, u)} onCommit={(v) => v && updMe({ goalWeightKg: fromDisp(v, u) })} />
-            </div>
-            <div>
-              <div className="text-[10px] uppercase font-bold text-mute mb-1">Sex (for BMR & DOTS)</div>
-              <Segmented options={[{ v: 'M', label: 'Male' }, { v: 'F', label: 'Female' }]} value={me.sex} onChange={(v) => updMe({ sex: v })} />
-            </div>
-            <div>
-              <div className="text-[10px] uppercase font-bold text-mute mb-1">Goal</div>
-              <Segmented options={[{ v: 'cut', label: 'Cut' }, { v: 'maintain', label: 'Maintain' }, { v: 'bulk', label: 'Bulk' }]} value={me.goal} onChange={(v: Goal) => updMe({ goal: v })} />
-            </div>
-            <div>
-              <div className="text-[10px] uppercase font-bold text-mute mb-1">Activity level</div>
-              <Segmented options={ACTIVITY.map(([v, l]) => ({ v: String(v), label: l }))} value={String(me.activity)} onChange={(v) => updMe({ activity: Number(v) })} />
-            </div>
-            <div className="rounded-xl bg-card2 p-3 text-xs flex justify-between">
-              <span className="text-mute">Daily target</span>
-              <span className="font-bold num">{tgt.kcal} kcal · P{tgt.protein} C{tgt.carbs} F{tgt.fat}</span>
-            </div>
-          </Card>
+          )}
+          <input value={me.name} onChange={(e) => updMe({ name: e.target.value })} onBlur={(e) => !e.target.value.trim() && updMe({ name: 'You' })} className="mt-4 bg-transparent text-center text-2xl font-black outline-none border-b border-transparent focus:border-line w-full" />
+          <div className="text-sm text-mute">{me.handle} · Score {computeScore(s, s.meId).total}</div>
         </div>
 
-        <div>
-          <Label>Preferences</Label>
-          <Card className="space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-semibold">Units</span>
-              <div className="w-32"><Segmented options={[{ v: 'lb', label: 'lb' }, { v: 'kg', label: 'kg' }]} value={u} onChange={(v) => set((x) => ({ ...x, settings: { ...x.settings, unit: v } }))} /></div>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-semibold">Default rest timer</span>
-              <div className="w-44"><Segmented options={['60', '90', '120', '180'].map((v) => ({ v, label: `${v}s` }))} value={String(s.settings.restSec)} onChange={(v) => set((x) => ({ ...x, settings: { ...x.settings, restSec: Number(v) } }))} /></div>
-            </div>
-            <button onClick={() => nav.setTab('train', 'schedule')} className="w-full flex items-center justify-between text-sm font-semibold cursor-pointer">
-              <span>Training split</span>
-              <span className="text-mute flex items-center gap-1">{s.schedules[s.meId].template} <Icon name="right" size={16} /></span>
-            </button>
-          </Card>
-        </div>
-
-        <div>
-          <Label>Privacy: what friends can see</Label>
-          <Card className="space-y-3">
-            {([['weight', 'Body weight'], ['photos', 'Progress photos'], ['calories', 'Calories & meals']] as const).map(([k, l]) => (
-              <div key={k} className="flex items-center justify-between">
-                <span className="text-sm font-semibold flex items-center gap-2">{!s.settings.privacy[k] && <Icon name="lock" size={14} className="text-mute" />}{l}</span>
-                <Toggle on={s.settings.privacy[k]} onChange={(v) => setPriv(k, v)} />
-              </div>
-            ))}
-            <div className="text-[11px] text-mute">Lifts, workouts and your Locked-In Score are always visible to your squad. That's the game.</div>
-          </Card>
-        </div>
+        <TargetDashboard />
 
         <div>
           <div className="flex items-center justify-between">
@@ -125,35 +66,98 @@ export default function Profile() {
             {s.friendIds.map((id) => {
               const p = s.people[id]
               return (
-                <button key={id} onClick={() => nav.push({ kind: 'person', id })} className="w-full flex items-center gap-3 px-3 py-2.5 bg-card hover:bg-card2 text-left cursor-pointer">
-                  <Avatar p={p} size={36} />
+                <button key={id} onClick={() => nav.push({ kind: 'person', id })} className="w-full flex items-center gap-3 px-4 py-3 bg-card hover:bg-card2 text-left cursor-pointer">
+                  <Avatar p={p} size={38} />
                   <div className="flex-1">
                     <div className="font-bold text-sm">{p.name}</div>
-                    <div className="text-[11px] text-mute">{p.handle}</div>
+                    <div className="text-xs text-mute">{p.handle}</div>
                   </div>
-                  <span className="font-black num text-accent">{computeScore(s, id).total}</span>
+                  <span className="font-black num">{computeScore(s, id).total}</span>
                   <Icon name="right" size={16} className="text-zinc-600" />
                 </button>
               )
             })}
           </div>
         </div>
-
-        <div>
-          <Label>Demo</Label>
-          {confirmReset ? (
-            <div className="flex gap-2">
-              <Btn variant="ghost" className="flex-1" onClick={() => setConfirmReset(false)}>Cancel</Btn>
-              <Btn variant="danger" className="flex-1" onClick={() => { reset(); toast('Demo data restored'); nav.setTab('home') }}>Yes, wipe & reseed</Btn>
-            </div>
-          ) : (
-            <Btn variant="danger" className="w-full" onClick={() => setConfirmReset(true)}>Reset demo data</Btn>
-          )}
-          <div className="text-[11px] text-mute mt-2 text-center">Everything is stored in this browser (localStorage). Reset restores the seeded friends and 8 weeks of history.</div>
-        </div>
       </div>
       <AddFriend open={addOpen} onClose={() => setAddOpen(false)} />
     </div>
+  )
+}
+
+const ACT_LABEL: Record<string, string> = { '1.2': 'Not very active', '1.375': 'Lightly active', '1.55': 'Active', '1.725': 'Very active' }
+const MACRO_COLORS = ['#4da3ff', '#9dd0ff', '#2563eb']
+
+/** MyFitnessPal-style daily target card */
+export function TargetDashboard() {
+  const { s } = useStore()
+  const nav = useNav()
+  const me = s.people[s.meId]
+  const u = s.settings.unit
+  const t = targetsFor(s, s.meId)
+  const bw = weightOn(s, s.meId)
+  const macros = [
+    { name: 'Protein', g: t.protein, kcal: t.protein * 4 },
+    { name: 'Carbs', g: t.carbs, kcal: t.carbs * 4 },
+    { name: 'Fat', g: t.fat, kcal: t.fat * 9 },
+  ]
+  const total = macros.reduce((a, m) => a + m.kcal, 0)
+  const goalLabel = me.goal === 'cut' ? 'Lose weight' : me.goal === 'bulk' ? 'Gain weight' : 'Maintain'
+  const rateKg = Math.abs(t.rate)
+  const rateTxt = u === 'lb' ? `${+(rateKg * 2.20462).toFixed(2)} lb` : `${+rateKg.toFixed(2)} kg`
+  const weeks = rateKg ? Math.round(Math.abs(me.goalWeightKg - bw) / rateKg) : 0
+
+  return (
+    <Card className="!p-0 overflow-hidden relative">
+      <button onClick={() => nav.push({ kind: 'bodyGoal' })} className="absolute top-3 right-3 h-8 rounded-full bg-card2 border border-line px-3 text-xs font-semibold text-zinc-300 flex items-center gap-1.5 hover:text-white cursor-pointer" aria-label="Edit body and goal">
+        <Icon name="edit" size={13} /> Edit
+      </button>
+      <div className="p-5 pb-4">
+        <div className="text-[11px] font-bold uppercase tracking-[.14em] text-mute">Daily target</div>
+        <div className="flex items-baseline gap-2 mt-1">
+          <span className="text-5xl font-black italic num">{t.kcal.toLocaleString()}</span>
+          <span className="text-sm text-mute">kcal</span>
+        </div>
+        {/* the math, MFP style */}
+        <div className="grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center text-center mt-4 rounded-xl bg-card2 py-3">
+          <div><div className="font-black num">{t.tdee.toLocaleString()}</div><div className="text-[10px] text-mute uppercase">Burn</div></div>
+          <div className="text-mute">{t.adj >= 0 ? '+' : '−'}</div>
+          <div><div className="font-black num">{Math.abs(t.adj).toLocaleString()}</div><div className="text-[10px] text-mute uppercase">{t.adj >= 0 ? 'Surplus' : 'Deficit'}</div></div>
+          <div className="text-mute">=</div>
+          <div><div className="font-black num text-accent">{t.kcal.toLocaleString()}</div><div className="text-[10px] text-mute uppercase">Target</div></div>
+        </div>
+      </div>
+
+      <div className="border-t border-line p-5 flex items-center gap-5">
+        <div className="h-28 w-28 shrink-0 relative">
+          <ResponsiveContainer width="100%" height="100%">
+            <PieChart>
+              <Pie data={macros} dataKey="kcal" innerRadius={38} outerRadius={54} paddingAngle={3} stroke="none" startAngle={90} endAngle={-270} isAnimationActive={false}>
+                {macros.map((m, i) => <Cell key={m.name} fill={MACRO_COLORS[i]} />)}
+              </Pie>
+            </PieChart>
+          </ResponsiveContainer>
+          <div className="absolute inset-0 grid place-items-center text-[10px] text-mute font-semibold">MACROS</div>
+        </div>
+        <div className="flex-1 space-y-2.5">
+          {macros.map((m, i) => (
+            <div key={m.name} className="flex items-center gap-2.5">
+              <span className="h-2.5 w-2.5 rounded-full" style={{ background: MACRO_COLORS[i] }} />
+              <span className="flex-1 text-sm">{m.name}</span>
+              <span className="text-sm font-black num">{m.g}g</span>
+              <span className="text-xs text-mute num w-9 text-right">{Math.round((m.kcal / total) * 100)}%</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="border-t border-line grid grid-cols-3 divide-x divide-line text-center">
+        <div className="py-3"><div className="text-sm font-black">{goalLabel}</div><div className="text-[10px] text-mute uppercase">Goal</div></div>
+        <div className="py-3"><div className="text-sm font-black num">{roundW(bw, u)} → {roundW(me.goalWeightKg, u)}</div><div className="text-[10px] text-mute uppercase">{u}</div></div>
+        <div className="py-3"><div className="text-sm font-black num">{me.goal === 'maintain' ? '—' : `${rateTxt}/wk`}</div><div className="text-[10px] text-mute uppercase">{weeks ? `~${weeks} weeks` : 'Pace'}</div></div>
+      </div>
+      <div className="border-t border-line px-5 py-2.5 text-[11px] text-mute">{ACT_LABEL[String(me.activity)] ?? 'Custom activity'} · {me.age} yrs{me.experience ? ` · ${me.experience[0].toUpperCase() + me.experience.slice(1)} lifter` : ''}</div>
+    </Card>
   )
 }
 

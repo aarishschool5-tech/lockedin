@@ -56,7 +56,7 @@ export default function ScoreInfo({ userId }: { userId?: string }) {
                 <XAxis dataKey="label" tick={{ fill: '#71717a', fontSize: 9 }} tickLine={false} axisLine={false} />
                 <Tooltip {...chartTooltip} cursor={{ fill: '#ffffff08' }} />
                 <RBar dataKey="score" radius={[5, 5, 0, 0]}>
-                  {weekly.map((w, i) => <Cell key={w.date} fill={i === weekly.length - 1 ? '#c6ff3d' : '#3f3f46'} />)}
+                  {weekly.map((w, i) => <Cell key={w.date} fill={i === weekly.length - 1 ? '#4da3ff' : '#3f3f46'} />)}
                 </RBar>
               </BarChart>
             </ResponsiveContainer>

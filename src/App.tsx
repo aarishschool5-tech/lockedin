@@ -11,6 +11,9 @@ import Fuel from './screens/Fuel'
 import Profile from './screens/Profile'
 import ScoreInfo from './screens/ScoreInfo'
 import WorkoutLogger, { WorkoutDetail } from './screens/WorkoutLogger'
+import Settings, { Legal } from './screens/Settings'
+import BodyGoal from './screens/BodyGoal'
+import { History, SplitEditor } from './screens/Train'
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'home', label: 'Home', icon: 'home' },
@@ -30,6 +33,11 @@ function OverlayView({ o }: { o: Overlay }) {
     case 'battle': return <BattleDetail id={o.id} />
     case 'newBattle': return <NewBattle opponentId={o.opponentId} />
     case 'person': return <PersonView id={o.id} />
+    case 'settings': return <Settings />
+    case 'legal': return <Legal doc={o.doc} />
+    case 'bodyGoal': return <BodyGoal />
+    case 'history': return <History />
+    case 'splitEditor': return <SplitEditor />
   }
 }
 
@@ -50,7 +58,7 @@ export default function App() {
   return (
     <Nav.Provider value={{ tab, setTab, sub, stack, push, pop }}>
       <div className="h-full w-full flex items-center justify-center sm:py-6">
-        <div id="phone" className="relative h-full sm:h-[min(860px,100%)] w-full sm:w-[400px] bg-ink sm:rounded-[2.6rem] sm:border sm:border-zinc-800 sm:shadow-[0_30px_120px_-20px_rgba(198,255,61,.15)] overflow-hidden flex flex-col">
+        <div id="phone" className="relative h-full sm:h-[min(860px,100%)] w-full sm:w-[400px] bg-ink sm:rounded-[2.6rem] sm:border sm:border-zinc-800 sm:shadow-[0_30px_120px_-20px_rgba(77,163,255,.15)] overflow-hidden flex flex-col">
           <main key={tab + (sub ?? '')} className="flex-1 overflow-y-auto no-scrollbar animate-fadein pb-4">
             {tab === 'home' && <Home />}
             {tab === 'train' && <Train />}

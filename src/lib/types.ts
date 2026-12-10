@@ -17,6 +17,16 @@ export interface Person {
   activity: number // TDEE multiplier
   goal: Goal
   goalWeightKg: number
+  photo?: string // data URL of an uploaded profile picture
+  rateKgWk?: number // planned weekly weight change (negative = lose)
+  experience?: 'beginner' | 'intermediate' | 'advanced'
+}
+
+export interface Micros {
+  fiber?: number // g
+  sugar?: number // g
+  satFat?: number // g
+  sodium?: number // mg
 }
 
 export interface Exercise {
@@ -66,6 +76,8 @@ export interface FoodEntry {
   p: number
   c: number
   f: number
+  serving?: string
+  micros?: Micros
 }
 
 export interface Food {
@@ -76,6 +88,10 @@ export interface Food {
   p: number
   c: number
   f: number
+  micros?: Micros
+  source?: 'builtin' | 'usda' | 'off' | 'custom'
+  brand?: string
+  grams?: number // grams in one serving, for foods measured by weight
 }
 
 export interface DayPlan {
@@ -94,7 +110,16 @@ export interface BattleMsg {
   id: string
   userId: string
   text: string
+  img?: string
   ts: number
+}
+
+export interface ManualPR {
+  id: string
+  exId: string
+  w: number
+  r: number
+  date: string
 }
 
 export interface Battle {
@@ -145,9 +170,14 @@ export interface State {
   measurements: Measurement[]
   reactions: Record<string, Record<string, string[]>> // feedId -> emoji -> userIds
   activeWorkout: ActiveWorkout | null
+  manualPRs: ManualPR[]
+  progressPhotos: { id: string; date: string; img: string }[]
   settings: {
     unit: Unit
     restSec: number
     privacy: { weight: boolean; photos: boolean; calories: boolean }
+    featuredLifts: string[]
+    usdaKey?: string
+    notifications: boolean
   }
 }

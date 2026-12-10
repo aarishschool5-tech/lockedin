@@ -1,13 +1,14 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '../lib/store'
-import { Card, Btn, ScreenHeader, Label, Ring, Bar, Sheet, Input, Chips, Segmented, chartTooltip } from '../components/ui'
+import { Card, Btn, ScreenHeader, Label, Ring, Bar, Sheet, Input, Segmented, chartTooltip } from '../components/ui'
 import { Icon } from '../components/Icon'
 import NumField from '../components/NumField'
 import { ResponsiveContainer, BarChart, Bar as RBar, XAxis, YAxis, Tooltip, ReferenceLine, Cell } from 'recharts'
 import { FOODS } from '../lib/data'
 import { targetsFor, kcalOn, hitCalories } from '../lib/score'
 import { todayStr, addDays, fmtDate, uid, relDay } from '../lib/util'
-import type { Food, Meal } from '../lib/types'
+import type { Food, Meal, Micros } from '../lib/types'
+import { searchUsda, searchOff } from '../lib/foodSearch'
 
 const MEALS: Meal[] = ['Breakfast', 'Lunch', 'Dinner', 'Snacks']
 const MEAL_ICON: Record<Meal, string> = { Breakfast: '🍳', Lunch: '🥗', Dinner: '🍽️', Snacks: '🍫' }
@@ -51,9 +52,9 @@ export default function Fuel() {
           </Ring>
           <div className="flex-1 space-y-2.5">
             {[
-              ['Protein', tot.p, tgt.protein, '#c6ff3d'],
-              ['Carbs', tot.c, tgt.carbs, '#38bdf8'],
-              ['Fat', tot.f, tgt.fat, '#facc15'],
+              ['Protein', tot.p, tgt.protein, '#4da3ff'],
+              ['Carbs', tot.c, tgt.carbs, '#9dd0ff'],
+              ['Fat', tot.f, tgt.fat, '#2563eb'],
             ].map(([l, v, m, c]) => (
               <div key={l as string}>
                 <div className="flex justify-between text-[11px] font-bold mb-1">
@@ -86,10 +87,12 @@ export default function Fuel() {
                   {items.map((it) => (
                     <div key={it.id} className="flex items-center py-2 text-sm group">
                       <div className="flex-1 min-w-0">
-                        <div className="font-semibold truncate">{it.name}{it.qty !== 1 ? <span className="text-mute font-normal"> × {it.qty}</span> : null}</div>
-                        <div className="text-[10px] text-mute">P {it.p} · C {it.c} · F {it.f}</div>
+                        <div className="font-semibold truncate">{it.name}</div>
+                        <div className="text-[11px] text-mute">
+                          {it.serving ? `${it.serving} · ` : it.qty !== 1 ? `${it.qty} servings · ` : ''}Protein {Math.round(it.p)}g · Carbs {Math.round(it.c)}g · Fat {Math.round(it.f)}g
+                        </div>
                       </div>
-                      <span className="num font-bold mr-2">{it.kcal}</span>
+                      <span className="num font-bold mr-2 text-right">{it.kcal}<span className="block text-[10px] text-mute font-normal">kcal</span></span>
                       <button className="text-zinc-600 hover:text-red-400 cursor-pointer" onClick={() => set((x) => ({ ...x, foods: x.foods.filter((f) => f.id !== it.id) }))} aria-label="Remove"><Icon name="x" size={14} /></button>
                     </div>
                   ))}
@@ -110,20 +113,68 @@ export default function Fuel() {
                 <XAxis dataKey="label" tick={{ fill: '#71717a', fontSize: 11 }} tickLine={false} axisLine={false} />
                 <YAxis tick={{ fill: '#71717a', fontSize: 10 }} tickLine={false} axisLine={false} width={40} />
                 <Tooltip {...chartTooltip} cursor={{ fill: '#ffffff08' }} />
-                <ReferenceLine y={tgt.kcal} stroke="#ff6a2b" strokeDasharray="4 4" />
+                <ReferenceLine y={tgt.kcal} stroke="#8b9bb4" strokeDasharray="4 4" />
                 <RBar dataKey="kcal" radius={[6, 6, 0, 0]}>
-                  {week.map((w) => <Cell key={w.d} fill={w.hit ? '#c6ff3d' : '#3f3f46'} />)}
+                  {week.map((w) => <Cell key={w.d} fill={w.hit ? '#4da3ff' : '#3f3f46'} />)}
                 </RBar>
               </BarChart>
             </ResponsiveContainer>
           </div>
         </Card>
 
-        <Card className="!p-3 text-xs text-mute">
-          Targets use Mifflin-St Jeor: BMR {tgt.bmr} × activity = TDEE {tgt.tdee}, then {s.people[me].goal === 'cut' ? '−500' : s.people[me].goal === 'bulk' ? '+300' : '±0'} for your goal. Protein {s.people[me].goal === 'cut' ? '2.2' : '2.0'} g/kg, fat 25% of calories, carbs fill the rest. Change these in Profile.
+        <Card className="!p-4 text-xs text-mute leading-relaxed">
+          You burn about {tgt.tdee.toLocaleString()} kcal a day. Your goal {tgt.adj >= 0 ? 'adds' : 'removes'} {Math.abs(tgt.adj)} kcal, for a target of {tgt.kcal.toLocaleString()}. Change it under Profile → Daily target → Edit.
         </Card>
       </div>
       <AddFood meal={adding} date={date} onClose={() => setAdding(null)} onAdded={(n) => toast(`Added ${n}`)} />
+    </div>
+  )
+}
+
+const MICRO_FIELDS: { k: keyof Micros; label: string; unit: string }[] = [
+  { k: 'fiber', label: 'Fiber', unit: 'g' },
+  { k: 'sugar', label: 'Sugar', unit: 'g' },
+  { k: 'satFat', label: 'Saturated fat', unit: 'g' },
+  { k: 'sodium', label: 'Sodium', unit: 'mg' },
+]
+
+function macroLine(f: { kcal: number; p: number; c: number; f: number }, k = 1) {
+  return `${Math.round(f.kcal * k)} kcal · Protein ${Math.round(f.p * k)}g · Carbs ${Math.round(f.c * k)}g · Fat ${Math.round(f.f * k)}g`
+}
+
+function FoodRow({ f, onAdd }: { f: Food; onAdd: (food: Food, mult: number, servingText: string) => void }) {
+  const { s, set } = useStore()
+  const byWeight = !!f.grams
+  const [amt, setAmt] = useState<number | undefined>(byWeight ? f.grams : 1)
+  const mult = byWeight ? (amt ?? 0) / (f.grams ?? 100) : amt ?? 0
+  const saved = s.savedFoods.some((x) => x.id === f.id)
+  const toggleSave = () => set((x) => ({ ...x, savedFoods: saved ? x.savedFoods.filter((y) => y.id !== f.id) : [...x.savedFoods, f] }))
+  const servingText = byWeight ? `${amt ?? 0} g` : `${amt} × ${f.serving}`
+  return (
+    <div className="px-3 py-3 bg-card">
+      <div className="flex items-start gap-2">
+        <button onClick={toggleSave} className={`text-lg leading-none mt-0.5 cursor-pointer ${saved ? 'text-accent' : 'text-zinc-600'}`} aria-label={saved ? 'Unsave food' : 'Save food'}>{saved ? '★' : '☆'}</button>
+        <div className="flex-1 min-w-0">
+          <div className="text-sm font-semibold leading-tight">{f.name}</div>
+          <div className="text-[11px] text-mute">{f.brand ? `${f.brand} · ` : ''}{f.serving}</div>
+          <div className="text-[11px] text-zinc-300 mt-0.5 num">{macroLine(f, mult || 0)}</div>
+        </div>
+      </div>
+      <div className="flex items-center gap-2 mt-2 ml-7">
+        {byWeight ? (
+          <div className="relative w-24"><NumField value={amt} onCommit={setAmt} className="!py-1.5" /><span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-mute">g</span></div>
+        ) : (
+          <div className="flex items-center rounded-lg bg-card2 border border-line">
+            <button className="px-2.5 py-1.5 text-mute cursor-pointer" onClick={() => setAmt(Math.max(0.5, (amt ?? 1) - 0.5))} aria-label="Less">−</button>
+            <span className="text-xs font-bold num w-12 text-center">{amt} srv</span>
+            <button className="px-2.5 py-1.5 text-mute cursor-pointer" onClick={() => setAmt((amt ?? 1) + 0.5)} aria-label="More">+</button>
+          </div>
+        )}
+        <div className="flex-1" />
+        <button disabled={!mult} onClick={() => onAdd(f, mult, servingText)} className="h-8 px-3 rounded-lg bg-accent text-black text-xs font-bold flex items-center gap-1 active:scale-95 transition disabled:opacity-30 cursor-pointer" aria-label={`Add ${f.name}`}>
+          <Icon name="plus" size={14} stroke={3} /> Add
+        </button>
+      </div>
     </div>
   )
 }
@@ -132,79 +183,152 @@ function AddFood({ meal, date, onClose, onAdded }: { meal: Meal | null; date: st
   const { s, set } = useStore()
   const [mode, setMode] = useState<'search' | 'saved' | 'quick'>('search')
   const [q, setQ] = useState('')
-  const [qty, setQty] = useState<Record<string, number>>({})
-  const [quick, setQuick] = useState<{ name: string; kcal?: number; p?: number; c?: number; f?: number }>({ name: '' })
-  const [m, setM] = useState<Meal>('Breakfast')
-  const activeMeal = meal ?? m
+  const [online, setOnline] = useState<Food[]>([])
+  const [loading, setLoading] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const activeMeal = meal ?? 'Snacks'
 
-  const add = (food: Food, n = qty[food.id] ?? 1) => {
+  // quick add form
+  const [name, setName] = useState('')
+  const [serving, setServing] = useState('')
+  const [kcal, setKcal] = useState<number | undefined>()
+  const [p, setP] = useState<number | undefined>()
+  const [c, setC] = useState<number | undefined>()
+  const [f, setF] = useState<number | undefined>()
+  const [micros, setMicros] = useState<Micros>({})
+  const [showMicros, setShowMicros] = useState(false)
+  const [saveIt, setSaveIt] = useState(false)
+  const [tried, setTried] = useState(false)
+
+  useEffect(() => {
+    if (mode !== 'search' || q.trim().length < 3) {
+      setOnline([])
+      setErr(null)
+      return
+    }
+    const ctl = new AbortController()
+    const t = setTimeout(async () => {
+      setLoading(true)
+      setErr(null)
+      const [u, o] = await Promise.allSettled([searchUsda(q.trim(), s.settings.usdaKey, ctl.signal), searchOff(q.trim(), ctl.signal)])
+      if (ctl.signal.aborted) return
+      const res = [...(u.status === 'fulfilled' ? u.value : []), ...(o.status === 'fulfilled' ? o.value : [])]
+      setOnline(res)
+      if (u.status === 'rejected' && o.status === 'rejected') setErr('Online search is unavailable right now.')
+      else if (u.status === 'rejected' && String(u.reason).includes('limit')) setErr('USDA limit reached for this hour. Showing branded results only. Add a free key in Settings.')
+      setLoading(false)
+    }, 450)
+    return () => { clearTimeout(t); ctl.abort() }
+  }, [q, mode, s.settings.usdaKey])
+
+  const add = (food: Food, mult: number, servingText: string) => {
+    const scale = (v?: number) => (v === undefined ? undefined : Math.round(v * mult * 10) / 10)
     set((x) => ({
       ...x,
-      foods: [...x.foods, { id: 'f_' + uid(), userId: x.meId, date, meal: activeMeal, name: food.name, qty: n, kcal: Math.round(food.kcal * n), p: Math.round(food.p * n), c: Math.round(food.c * n), f: Math.round(food.f * n) }],
+      foods: [...x.foods, {
+        id: 'f_' + uid(), userId: x.meId, date, meal: activeMeal, name: food.brand ? `${food.name} (${food.brand})` : food.name, qty: Math.round(mult * 100) / 100, serving: servingText,
+        kcal: Math.round(food.kcal * mult), p: Math.round(food.p * mult), c: Math.round(food.c * mult), f: Math.round(food.f * mult),
+        micros: food.micros ? { fiber: scale(food.micros.fiber), sugar: scale(food.micros.sugar), satFat: scale(food.micros.satFat), sodium: scale(food.micros.sodium) } : undefined,
+      }],
     }))
     onAdded(food.name)
   }
-  const toggleSave = (food: Food) =>
-    set((x) => ({ ...x, savedFoods: x.savedFoods.some((f) => f.id === food.id) ? x.savedFoods.filter((f) => f.id !== food.id) : [...x.savedFoods, food] }))
 
-  const list = (mode === 'saved' ? s.savedFoods : FOODS).filter((f) => f.name.toLowerCase().includes(q.toLowerCase()))
+  const quickValid = name.trim() && kcal !== undefined && p !== undefined && c !== undefined && f !== undefined
+  const quickAdd = () => {
+    setTried(true)
+    if (!quickValid) return
+    const food: Food = { id: 'c_' + uid(), name: name.trim(), serving: serving.trim() || '1 serving', kcal: kcal!, p: p!, c: c!, f: f!, micros, source: 'custom' }
+    if (saveIt) set((x) => ({ ...x, savedFoods: [...x.savedFoods, food] }))
+    add(food, 1, serving.trim() || '1 serving')
+    setName(''); setServing(''); setKcal(undefined); setP(undefined); setC(undefined); setF(undefined); setMicros({}); setTried(false)
+    onClose()
+  }
+
+  const local = (mode === 'saved' ? s.savedFoods : FOODS).filter((x) => x.name.toLowerCase().includes(q.toLowerCase()))
+  const req = (v: unknown) => (tried && (v === undefined || v === '') ? '!border-bad' : '')
 
   return (
     <Sheet open={!!meal} onClose={onClose} title={`Add to ${activeMeal}`}>
-      <div className="space-y-3 sticky top-0 bg-[#111114] pb-2 z-10">
+      <div className="space-y-3 sticky top-0 bg-[#0e1219] pb-2 z-10">
         <Segmented options={[{ v: 'search', label: 'Search' }, { v: 'saved', label: `Saved (${s.savedFoods.length})` }, { v: 'quick', label: 'Quick add' }]} value={mode} onChange={setMode} />
-        {meal === null && <Chips options={MEALS.map((x) => ({ v: x, label: x }))} value={m} onChange={setM} />}
-        {mode !== 'quick' && <Input autoFocus placeholder="Search foods…" value={q} onChange={(e) => setQ(e.target.value)} />}
+        {mode !== 'quick' && <Input autoFocus placeholder={mode === 'search' ? 'Search any food or brand…' : 'Search saved foods…'} value={q} onChange={(e) => setQ(e.target.value)} />}
       </div>
+
       {mode === 'quick' ? (
-        <div className="space-y-3 pt-1">
-          <Input placeholder="Name (optional)" value={quick.name} onChange={(e) => setQuick({ ...quick, name: e.target.value })} />
-          <div className="grid grid-cols-4 gap-2">
-            {(['kcal', 'p', 'c', 'f'] as const).map((k) => (
-              <div key={k}>
-                <div className="text-[10px] uppercase text-mute font-bold mb-1">{k === 'kcal' ? 'Calories' : k === 'p' ? 'Protein' : k === 'c' ? 'Carbs' : 'Fat'}</div>
-                <NumField value={quick[k]} onCommit={(v) => setQuick({ ...quick, [k]: v })} />
+        <div className="space-y-4 pt-1">
+          <div>
+            <div className="text-xs font-bold text-mute mb-1.5">Food name <span className="text-bad">*</span></div>
+            <Input placeholder="e.g. Mom's lasagna" value={name} onChange={(e) => setName(e.target.value)} className={req(name.trim())} />
+          </div>
+          <div>
+            <div className="text-xs font-bold text-mute mb-1.5">Serving size <span className="font-normal">(optional)</span></div>
+            <Input placeholder="e.g. 1 plate, 250 g" value={serving} onChange={(e) => setServing(e.target.value)} />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            {([['Calories', 'kcal', kcal, setKcal], ['Protein', 'g', p, setP], ['Carbs', 'g', c, setC], ['Fat', 'g', f, setF]] as const).map(([l, u, v, fn]) => (
+              <div key={l}>
+                <div className="text-xs font-bold text-mute mb-1.5">{l} ({u}) <span className="text-bad">*</span></div>
+                <NumField value={v} onCommit={fn} className={`!py-2.5 ${req(v)}`} />
               </div>
             ))}
           </div>
-          <Btn
-            className="w-full"
-            disabled={!quick.kcal}
-            onClick={() => {
-              const food: Food = { id: 'q_' + uid(), name: quick.name || 'Quick add', serving: '1', kcal: quick.kcal ?? 0, p: quick.p ?? 0, c: quick.c ?? 0, f: quick.f ?? 0 }
-              add(food, 1)
-              setQuick({ name: '' })
-              onClose()
-            }}
-          >
-            Add {quick.kcal ?? 0} kcal
-          </Btn>
-          {quick.name && quick.kcal ? (
-            <button className="w-full text-xs text-accent font-bold cursor-pointer" onClick={() => toggleSave({ id: 'q_' + uid(), name: quick.name, serving: '1 serving', kcal: quick.kcal ?? 0, p: quick.p ?? 0, c: quick.c ?? 0, f: quick.f ?? 0 })}>☆ Save "{quick.name}" for reuse</button>
-          ) : null}
+          <div className="rounded-xl border border-line">
+            <button onClick={() => setShowMicros(!showMicros)} className="w-full flex items-center justify-between px-3 py-3 text-sm font-semibold cursor-pointer">
+              <span>More nutrients <span className="text-mute font-normal">(optional)</span></span>
+              <span className={`transition ${showMicros ? 'rotate-180' : ''}`}><Icon name="minimize" size={16} /></span>
+            </button>
+            {showMicros && (
+              <div className="grid grid-cols-2 gap-3 px-3 pb-3">
+                {MICRO_FIELDS.map((m) => (
+                  <div key={m.k}>
+                    <div className="text-xs text-mute mb-1">{m.label} ({m.unit})</div>
+                    <NumField value={micros[m.k]} onCommit={(v) => setMicros({ ...micros, [m.k]: v })} className="!py-2" />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          <label className="flex items-center gap-2 text-sm cursor-pointer">
+            <input type="checkbox" checked={saveIt} onChange={(e) => setSaveIt(e.target.checked)} className="accent-[#4da3ff] h-4 w-4" />
+            Save to my foods for next time
+          </label>
+          {tried && !quickValid && <div className="text-xs text-bad">Name, calories, protein, carbs and fat are required.</div>}
+          <Btn size="lg" className="w-full" onClick={quickAdd}>Add {kcal ? `${kcal} kcal` : 'food'}</Btn>
         </div>
       ) : (
-        <div className="divide-y divide-line rounded-xl border border-line overflow-hidden mt-1">
-          {list.length === 0 && <div className="p-4 text-sm text-mute text-center">{mode === 'saved' ? 'Star foods to save them here.' : 'No match. Try Quick add.'}</div>}
-          {list.map((f) => {
-            const saved = s.savedFoods.some((x) => x.id === f.id)
-            const n = qty[f.id] ?? 1
-            return (
-              <div key={f.id} className="flex items-center gap-2 px-3 py-2.5 bg-card">
-                <button onClick={() => toggleSave(f)} className={`text-lg cursor-pointer ${saved ? 'text-accent' : 'text-zinc-600'}`} aria-label="Save food">{saved ? '★' : '☆'}</button>
-                <div className="flex-1 min-w-0">
-                  <div className="text-sm font-semibold truncate">{f.name}</div>
-                  <div className="text-[10px] text-mute">{f.serving} · {Math.round(f.kcal * n)} kcal · P{Math.round(f.p * n)} C{Math.round(f.c * n)} F{Math.round(f.f * n)}</div>
-                </div>
-                <div className="flex items-center rounded-lg bg-card2 border border-line">
-                  <button className="px-2 py-1 text-mute cursor-pointer" onClick={() => setQty({ ...qty, [f.id]: Math.max(0.5, n - 0.5) })}>−</button>
-                  <span className="text-xs font-bold num w-6 text-center">{n}</span>
-                  <button className="px-2 py-1 text-mute cursor-pointer" onClick={() => setQty({ ...qty, [f.id]: n + 0.5 })}>+</button>
-                </div>
-                <button onClick={() => add(f)} className="h-8 w-8 rounded-lg bg-accent text-black grid place-items-center active:scale-90 transition cursor-pointer" aria-label={`Add ${f.name}`}><Icon name="plus" size={16} stroke={3} /></button>
+        <div className="space-y-4 mt-1">
+          {local.length > 0 && (
+            <div>
+              {mode === 'search' && <Label>Common foods</Label>}
+              <div className="divide-y divide-line rounded-xl border border-line overflow-hidden">
+                {local.slice(0, q ? 20 : 12).map((x) => <FoodRow key={x.id} f={x} onAdd={add} />)}
               </div>
-            )
-          })}
+            </div>
+          )}
+          {mode === 'saved' && local.length === 0 && <div className="p-4 text-sm text-mute text-center">Tap the star on any food to save it here.</div>}
+          {mode === 'search' && (
+            <div>
+              <Label>Food database</Label>
+              {q.trim().length < 3 ? (
+                <div className="text-sm text-mute py-3">Type 3+ letters to search thousands of foods and brands.</div>
+              ) : loading ? (
+                <div className="text-sm text-mute py-3 animate-pulse">Searching…</div>
+              ) : (
+                <>
+                  {err && <div className="text-xs text-mute mb-2">{err}</div>}
+                  {online.length > 0 ? (
+                    <div className="divide-y divide-line rounded-xl border border-line overflow-hidden">
+                      {online.map((x) => <FoodRow key={x.id} f={x} onAdd={add} />)}
+                    </div>
+                  ) : (
+                    !err && <div className="text-sm text-mute py-3">No matches. Try different words or use Quick add.</div>
+                  )}
+                  <div className="text-[10px] text-mute mt-2">Data: USDA FoodData Central and Open Food Facts (ODbL). Crowdsourced values can be off; check the label.</div>
+                </>
+              )}
+            </div>
+          )}
         </div>
       )}
     </Sheet>

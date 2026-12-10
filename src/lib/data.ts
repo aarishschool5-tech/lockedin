@@ -140,14 +140,14 @@ export const FOODS: Food[] = [
 ]
 
 export const TRASH_TALK = [
-  'Is that your warm-up? 😂',
-  'Catch me if you can 🏃',
-  "You're not locked in. I am. 🔒",
-  'Gym called, it misses you 📞',
-  'Bet. Watch this. 👀',
-  'Respect. Now get back to work 💪',
-  'Rest days are for the weak 😤',
-  'GG coming soon 🏆',
+  'Is that your warm-up?',
+  "You're not locked in. I am.",
+  'Gym called, it misses you',
+  'Bet. Watch this.',
+  'Respect. Now get back to work',
+  'GG coming soon',
+  'Enjoy second place',
+  "That's cute. Check my numbers.",
 ]
 export const REACTIONS = ['🔥', '💪', '😤', '🐐', '😂', '👀']
 

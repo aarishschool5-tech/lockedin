@@ -19,6 +19,11 @@ export type Overlay =
   | { kind: 'battle'; id: string }
   | { kind: 'newBattle'; opponentId?: string }
   | { kind: 'person'; id: string }
+  | { kind: 'settings' }
+  | { kind: 'legal'; doc: 'terms' | 'privacy' | 'health' | 'data' }
+  | { kind: 'bodyGoal' }
+  | { kind: 'history' }
+  | { kind: 'splitEditor' }
 
 interface NavCtx {
   tab: Tab
@@ -58,22 +63,21 @@ export function Btn({
   )
 }
 
-export function Avatar({ p, size = 40, ring = false, className = '' }: { p: Pick<Person, 'avatar' | 'color'>; size?: number; ring?: boolean; className?: string }) {
+export function Avatar({ p, size = 40, ring = false, className = '' }: { p: Pick<Person, 'avatar' | 'color'> & { photo?: string }; size?: number; ring?: boolean; className?: string }) {
+  const shadow = ring ? `0 0 0 2px #07090d, 0 0 0 4px ${p.color}` : `inset 0 0 0 1px ${p.color}55`
+  if (p.photo)
+    return <img src={p.photo} alt="" className={`rounded-full object-cover shrink-0 ${className}`} style={{ width: size, height: size, boxShadow: shadow }} />
   return (
     <div
       className={`rounded-full grid place-items-center shrink-0 ${className}`}
-      style={{
-        width: size, height: size, fontSize: size * 0.5,
-        background: `radial-gradient(circle at 30% 25%, ${p.color}55, ${p.color}18 70%)`,
-        boxShadow: ring ? `0 0 0 2px #09090b, 0 0 0 4px ${p.color}` : `inset 0 0 0 1px ${p.color}55`,
-      }}
+      style={{ width: size, height: size, fontSize: size * 0.5, background: `radial-gradient(circle at 30% 25%, ${p.color}55, ${p.color}18 70%)`, boxShadow: shadow }}
     >
       {p.avatar}
     </div>
   )
 }
 
-export function Ring({ value, max, size = 120, stroke = 12, color = '#c6ff3d', track = '#26262c', children }: { value: number; max: number; size?: number; stroke?: number; color?: string; track?: string; children?: ReactNode }) {
+export function Ring({ value, max, size = 120, stroke = 12, color = '#4da3ff', track = '#26262c', children }: { value: number; max: number; size?: number; stroke?: number; color?: string; track?: string; children?: ReactNode }) {
   const r = (size - stroke) / 2
   const c = 2 * Math.PI * r
   const pct = Math.max(0, Math.min(1, max ? value / max : 0))
@@ -83,7 +87,7 @@ export function Ring({ value, max, size = 120, stroke = 12, color = '#c6ff3d', t
       <svg width={size} height={size} className="-rotate-90">
         <circle cx={size / 2} cy={size / 2} r={r} stroke={track} strokeWidth={stroke} fill="none" />
         <circle
-          cx={size / 2} cy={size / 2} r={r} stroke={over ? '#ff6a2b' : color} strokeWidth={stroke} fill="none" strokeLinecap="round"
+          cx={size / 2} cy={size / 2} r={r} stroke={over ? '#f87171' : color} strokeWidth={stroke} fill="none" strokeLinecap="round"
           strokeDasharray={c} strokeDashoffset={c * (1 - pct)} style={{ transition: 'stroke-dashoffset .8s cubic-bezier(.2,.9,.3,1)' }}
         />
       </svg>
@@ -92,7 +96,7 @@ export function Ring({ value, max, size = 120, stroke = 12, color = '#c6ff3d', t
   )
 }
 
-export function Bar({ value, max, color = '#c6ff3d', h = 8 }: { value: number; max: number; color?: string; h?: number }) {
+export function Bar({ value, max, color = '#4da3ff', h = 8 }: { value: number; max: number; color?: string; h?: number }) {
   const pct = Math.max(0, Math.min(1, max ? value / max : 0))
   return (
     <div className="w-full rounded-full bg-zinc-800 overflow-hidden" style={{ height: h }}>
@@ -156,7 +160,7 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
     <PhonePortal>
     <div className="absolute inset-0 z-[60] flex flex-col justify-end">
       <div className="absolute inset-0 bg-black/70 animate-fadein" onClick={onClose} />
-      <div className="relative max-h-[88%] flex flex-col rounded-t-3xl bg-[#111114] border-t border-line animate-slideup">
+      <div className="relative max-h-[88%] flex flex-col rounded-t-3xl bg-[#0e1219] border-t border-line animate-slideup">
         <div className="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-zinc-700" />
         {title && (
           <div className="flex items-center justify-between px-4 pt-3 pb-2">
@@ -203,7 +207,7 @@ export function Confetti({ n = 70 }: { n?: number }) {
         dur: 1.6 + Math.random() * 1.4,
         dx: `${(Math.random() - 0.5) * 160}px`,
         rot: `${Math.random() * 900 - 450}deg`,
-        color: ['#c6ff3d', '#ff6a2b', '#ffffff', '#facc15', '#38bdf8'][i % 5],
+        color: ['#4da3ff', '#9dd0ff', '#ffffff', '#2563eb', '#cfe6ff'][i % 5],
         w: 6 + Math.random() * 6,
       })),
     [n],

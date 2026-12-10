@@ -5,7 +5,8 @@ import { Icon } from '../components/Icon'
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts'
 import { BATTLE_META, battleActive, battleEnd, battleResult, battleScore, battleSeries, daysLeft, exName, sharedLifts } from '../lib/score'
 import { battleStatus } from '../lib/actions'
-import { TRASH_TALK, REACTIONS, MAIN_LIFTS } from '../lib/data'
+import { TRASH_TALK, MAIN_LIFTS } from '../lib/data'
+import { pickImage, readImage } from '../lib/image'
 import { fmtDate, todayStr, uid } from '../lib/util'
 import type { Battle, BattleType, State } from '../lib/types'
 
@@ -29,21 +30,8 @@ export default function Battles() {
   const total = r.W + r.L + r.D
   return (
     <div>
-      <ScreenHeader title="Battles" sub="1v1. No excuses." right={<Btn size="sm" onClick={() => nav.push({ kind: 'newBattle' })}>+ Challenge</Btn>} />
-      <div className="px-4 pt-4 space-y-4">
-        <Card className="flex items-center">
-          {(['W', 'L', 'D'] as const).map((k) => (
-            <div key={k} className="flex-1 text-center">
-              <div className={`text-4xl font-black italic num ${k === 'W' ? 'text-accent' : k === 'L' ? 'text-foe' : 'text-zinc-400'}`}>{r[k]}</div>
-              <div className="text-[10px] uppercase tracking-wider text-mute font-bold">{k === 'W' ? 'Wins' : k === 'L' ? 'Losses' : 'Draws'}</div>
-            </div>
-          ))}
-          <div className="flex-1 text-center border-l border-line">
-            <div className="text-4xl font-black italic num">{total ? Math.round((r.W / total) * 100) : 0}%</div>
-            <div className="text-[10px] uppercase tracking-wider text-mute font-bold">Win rate</div>
-          </div>
-        </Card>
-
+      <ScreenHeader title="Battles" right={<Btn size="sm" onClick={() => nav.push({ kind: 'newBattle' })}>+ Challenge</Btn>} />
+      <div className="px-5 pt-5 space-y-6">
         <div>
           <Label>Live ({active.length})</Label>
           <div className="space-y-2">
@@ -53,7 +41,10 @@ export default function Battles() {
         </div>
 
         <div>
-          <Label>Past results</Label>
+          <div className="flex items-center justify-between">
+            <Label>Past results</Label>
+            {total > 0 && <span className="text-xs text-mute -mt-2">Record {r.W}–{r.L}{r.D ? `–${r.D}` : ''}</span>}
+          </div>
           <div className="space-y-2">
             {past.map((b) => <BattleRow key={b.id} b={b} />)}
           </div>
@@ -76,7 +67,7 @@ function BattleRow({ b }: { b: Battle }) {
         <Avatar p={opp} size={42} />
         <div className="flex-1 min-w-0">
           <div className="text-[11px] text-mute font-bold uppercase tracking-wider truncate">
-            {st.meta.emoji} {st.meta.name}{b.type === 'liftoff' ? ` · ${exName(s, b.liftId ?? 'bench')}` : ''}
+            {st.meta.name}{b.type === 'liftoff' ? ` · ${exName(s, b.liftId ?? 'bench')}` : ''}
           </div>
           <div className="font-black">vs {opp.name}</div>
           <div className="text-xs text-mute">{live ? st.text : `Ended ${fmtDate(battleEnd(b))} · ${b.weeks}w`}</div>
@@ -85,10 +76,10 @@ function BattleRow({ b }: { b: Battle }) {
           <div className="text-sm font-black num">
             <span className={st.diff >= 0 ? 'text-accent' : ''}>{st.fmt(st.mine)}</span>
             <span className="text-zinc-600"> – </span>
-            <span className={st.diff < 0 ? 'text-foe' : ''}>{st.fmt(st.theirs)}</span>
+            <span className={st.diff < 0 ? 'text-white' : 'text-zinc-500'}>{st.fmt(st.theirs)}</span>
           </div>
           {res ? (
-            <span className={`inline-block mt-1 rounded-md px-2 py-0.5 text-xs font-black ${res === 'W' ? 'bg-accent text-black' : res === 'L' ? 'bg-foe text-black' : 'bg-zinc-700'}`}>{res === 'W' ? 'WIN' : res === 'L' ? 'LOSS' : 'DRAW'}</span>
+            <span className={`inline-block mt-1 rounded-md px-2 py-0.5 text-[11px] font-bold ${res === 'W' ? 'bg-accent/15 text-accent' : 'bg-white/5 text-zinc-400'}`}>{res === 'W' ? 'WIN' : res === 'L' ? 'LOSS' : 'DRAW'}</span>
           ) : (
             <span className="inline-flex items-center gap-1 mt-1 text-[10px] font-black text-accent"><span className="h-1.5 w-1.5 rounded-full bg-accent animate-pulse" />LIVE · {daysLeft(b)}d</span>
           )}
@@ -104,6 +95,8 @@ export function BattleDetail({ id }: { id: string }) {
   const b = s.battles.find((x) => x.id === id)
   const feedRef = useRef<HTMLDivElement>(null)
   const [typing, setTyping] = useState(false)
+  const [draft, setDraft] = useState('')
+  const [draftImg, setDraftImg] = useState<string | null>(null)
   useEffect(() => {
     const el = feedRef.current
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
@@ -121,12 +114,22 @@ export function BattleDetail({ id }: { id: string }) {
   const share = st.mine + st.theirs > 0 && st.mine >= 0 && st.theirs >= 0 ? st.mine / (st.mine + st.theirs) : st.diff > 0 ? 0.65 : st.diff < 0 ? 0.35 : 0.5
   const u = s.settings.unit
 
-  const send = (text: string) => {
-    set((x) => ({ ...x, battles: x.battles.map((y) => (y.id === id ? { ...y, messages: [...y.messages, { id: uid(), userId: me, text, ts: Date.now() }] } : y)) }))
+  const attach = async () => {
+    const f = await pickImage()
+    if (f) setDraftImg(await readImage(f, 720, 0.72).catch(() => null))
+  }
+  const submit = () => {
+    if (!draft.trim() && !draftImg) return
+    send(draft.trim(), draftImg ?? undefined)
+    setDraft('')
+    setDraftImg(null)
+  }
+  const send = (text: string, img?: string) => {
+    set((x) => ({ ...x, battles: x.battles.map((y) => (y.id === id ? { ...y, messages: [...y.messages, { id: uid(), userId: me, text, img, ts: Date.now() }] } : y)) }))
     if (!live) return
     setTyping(true)
     setTimeout(() => {
-      const pool = [...TRASH_TALK, ...REACTIONS]
+      const pool = img && !text ? ['Okay that\'s actually clean 👀', 'Form check passed. Barely.', 'Lighting doing a lot of work there'] : TRASH_TALK
       const reply = pool[Math.floor(Math.random() * pool.length)]
       setTyping(false)
       set((x) => ({ ...x, battles: x.battles.map((y) => (y.id === id ? { ...y, messages: [...y.messages, { id: uid(), userId: st.opp, text: reply, ts: Date.now() }] } : y)) }))
@@ -135,66 +138,61 @@ export function BattleDetail({ id }: { id: string }) {
 
   return (
     <div className="pb-8 relative">
-      {res === 'W' && <Confetti />}
-      <ScreenHeader title={`${st.meta.emoji} ${st.meta.name}`} sub={b.type === 'liftoff' ? `${exName(s, b.liftId ?? 'bench')} · ${b.liftMetric === 'ratio' ? 'best ratio to body weight' : 'biggest % improvement'}` : st.meta.desc} onBack={nav.pop} />
+      {res === 'W' && <Confetti n={40} />}
+      <ScreenHeader title={st.meta.name} sub={b.type === 'liftoff' ? `${exName(s, b.liftId ?? 'bench')} · ${b.liftMetric === 'ratio' ? 'best ratio to body weight' : 'biggest % improvement'}` : st.meta.desc} onBack={nav.pop} />
 
-      {/* VS hero */}
-      <div className="relative h-56 overflow-hidden border-b border-line">
-        <div className="absolute inset-y-0 left-0 w-[56%] vs-slash bg-gradient-to-br from-accent/30 via-accent/10 to-transparent animate-vsin-l" />
-        <div className="absolute inset-y-0 right-0 w-[56%] vs-slash-r bg-gradient-to-bl from-foe/30 via-foe/10 to-transparent animate-vsin-r" />
-        <div className="relative h-full grid grid-cols-[1fr_auto_1fr] items-center px-4">
-          <div className="flex flex-col items-center animate-vsin-l">
-            <Avatar p={mePerson} size={76} ring />
-            <div className="mt-2 font-black uppercase italic">You</div>
-            <div className={`text-4xl font-black italic num ${st.diff >= 0 ? 'text-accent' : 'text-zinc-300'}`}>{st.fmt(st.mine)}</div>
-          </div>
-          <div className="text-5xl font-black italic text-white/90 drop-shadow-[0_0_20px_rgba(255,255,255,.3)] animate-pop">VS</div>
-          <div className="flex flex-col items-center animate-vsin-r">
-            <Avatar p={opp} size={76} ring />
-            <div className="mt-2 font-black uppercase italic">{opp.name}</div>
-            <div className={`text-4xl font-black italic num ${st.diff < 0 ? 'text-foe' : 'text-zinc-300'}`}>{st.fmt(st.theirs)}</div>
-          </div>
+      {/* VS */}
+      <div className="px-5 pt-6 pb-5 grid grid-cols-[1fr_auto_1fr] items-center">
+        <div className="flex flex-col items-center animate-vsin-l">
+          <Avatar p={mePerson} size={72} ring={st.diff >= 0} />
+          <div className="mt-2 text-sm font-semibold text-mute">You</div>
+          <div className={`text-4xl font-black italic num ${st.diff >= 0 ? 'text-accent' : ''}`}>{st.fmt(st.mine)}</div>
+        </div>
+        <div className="text-2xl font-black italic text-zinc-600 animate-pop">VS</div>
+        <div className="flex flex-col items-center animate-vsin-r">
+          <Avatar p={opp} size={72} ring={st.diff < 0} />
+          <div className="mt-2 text-sm font-semibold text-mute">{opp.name}</div>
+          <div className={`text-4xl font-black italic num ${st.diff < 0 ? 'text-white' : 'text-zinc-400'}`}>{st.fmt(st.theirs)}</div>
         </div>
       </div>
 
-      <div className="px-4 pt-4 space-y-4">
-        {/* tug of war */}
+      <div className="px-5 space-y-5">
         <div>
-          <div className="h-3 rounded-full bg-foe overflow-hidden flex">
+          <div className="h-2 rounded-full bg-zinc-700 overflow-hidden">
             <div className="h-full bg-accent transition-all duration-1000" style={{ width: `${Math.max(4, Math.min(96, share * 100))}%` }} />
           </div>
-          <div className="flex justify-between text-[11px] mt-1.5 font-bold">
+          <div className="flex justify-between text-xs mt-2">
             <span className="text-mute">{fmtDate(b.startDate)} – {fmtDate(battleEnd(b))}</span>
-            {live ? <span className="text-accent">{daysLeft(b)} days left</span> : <span className="text-mute">Final</span>}
+            {live ? <span className="font-semibold text-accent">{daysLeft(b)} days left</span> : <span className="text-mute">Final</span>}
           </div>
         </div>
 
         {res && (
-          <div className={`rounded-2xl p-4 text-center animate-pop ${res === 'W' ? 'bg-accent text-black' : res === 'L' ? 'bg-foe/20 border border-foe/40' : 'bg-card2'}`}>
-            <div className="text-3xl font-black italic uppercase">{res === 'W' ? 'Victory 🏆' : res === 'L' ? 'Defeat 💀' : 'Draw 🤝'}</div>
-            <div className="text-sm font-semibold opacity-80">{res === 'W' ? `You out-locked ${opp.name}.` : res === 'L' ? 'Run it back.' : 'Dead even.'}</div>
+          <div className={`rounded-2xl p-4 text-center animate-pop ${res === 'W' ? 'bg-accent text-black' : 'bg-card border border-line'}`}>
+            <div className="text-2xl font-black italic uppercase">{res === 'W' ? 'Victory' : res === 'L' ? 'Defeat' : 'Draw'}</div>
+            <div className="text-sm opacity-80">{res === 'W' ? `You beat ${opp.name}.` : res === 'L' ? 'Run it back.' : 'Dead even.'}</div>
           </div>
         )}
-        {!live && <Btn variant="dark" className="w-full" onClick={() => { nav.pop(); nav.push({ kind: 'newBattle', opponentId: opp.id }) }}>Rematch ⚔️</Btn>}
+        {!live && <Btn variant="dark" className="w-full" onClick={() => { nav.pop(); nav.push({ kind: 'newBattle', opponentId: opp.id }) }}>Rematch</Btn>}
 
         {b.type === 'prshowdown' ? (
           <Card>
             <Label>Lift by lift (× body weight)</Label>
-            <div className="space-y-2.5">
+            <div className="space-y-3">
               {(sc.rows ?? []).map((r) => {
                 const mineV = meIsA ? r.a : r.b
                 const theirV = meIsA ? r.b : r.a
                 const max = Math.max(mineV, theirV)
                 return (
                   <div key={r.exId}>
-                    <div className="flex justify-between text-xs font-bold mb-1">
+                    <div className="flex justify-between text-xs font-semibold mb-1">
                       <span className={mineV >= theirV ? 'text-accent' : 'text-mute'}>{mineV.toFixed(2)}×</span>
                       <span>{exName(s, r.exId)}</span>
-                      <span className={theirV > mineV ? 'text-foe' : 'text-mute'}>{theirV.toFixed(2)}×</span>
+                      <span className={theirV > mineV ? 'text-white' : 'text-mute'}>{theirV.toFixed(2)}×</span>
                     </div>
-                    <div className="flex gap-1 h-2">
+                    <div className="flex gap-1 h-1.5">
                       <div className="flex-1 flex justify-end bg-zinc-800 rounded-l-full overflow-hidden"><div className="bg-accent h-full" style={{ width: `${(mineV / max) * 100}%` }} /></div>
-                      <div className="flex-1 bg-zinc-800 rounded-r-full overflow-hidden"><div className="bg-foe h-full" style={{ width: `${(theirV / max) * 100}%` }} /></div>
+                      <div className="flex-1 bg-zinc-800 rounded-r-full overflow-hidden"><div className="bg-zinc-400 h-full" style={{ width: `${(theirV / max) * 100}%` }} /></div>
                     </div>
                   </div>
                 )
@@ -203,36 +201,41 @@ export function BattleDetail({ id }: { id: string }) {
           </Card>
         ) : (
           <Card>
-            <Label>{b.type === 'lockedin' ? 'Locked-In Score, daily' : b.type === 'consistency' ? 'Workouts completed' : b.liftMetric === 'ratio' ? `Best ${exName(s, b.liftId ?? '')} ÷ body weight` : `${exName(s, b.liftId ?? '')} e1RM change (%)`}</Label>
+            <Label>{b.type === 'lockedin' ? 'Locked-In Score, daily' : b.type === 'consistency' ? 'Workouts completed' : b.liftMetric === 'ratio' ? `Best ${exName(s, b.liftId ?? '')} ÷ body weight` : `${exName(s, b.liftId ?? '')} change (%)`}</Label>
             <div className="h-44 -ml-3">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={series}>
-                  <CartesianGrid stroke="#1f1f25" vertical={false} />
-                  <XAxis dataKey="date" tick={{ fill: '#71717a', fontSize: 10 }} tickLine={false} axisLine={false} minTickGap={24} />
-                  <YAxis tick={{ fill: '#71717a', fontSize: 10 }} tickLine={false} axisLine={false} width={34} domain={['auto', 'auto']} />
+                  <CartesianGrid stroke="#1c2330" vertical={false} />
+                  <XAxis dataKey="date" tick={{ fill: '#6b7689', fontSize: 10 }} tickLine={false} axisLine={false} minTickGap={24} />
+                  <YAxis tick={{ fill: '#6b7689', fontSize: 10 }} tickLine={false} axisLine={false} width={34} domain={['auto', 'auto']} />
                   <Tooltip {...chartTooltip} />
-                  <Line name="You" type={b.type === 'consistency' ? 'stepAfter' : 'monotone'} dataKey="me" stroke="#c6ff3d" strokeWidth={2.5} dot={false} />
-                  <Line name={opp.name} type={b.type === 'consistency' ? 'stepAfter' : 'monotone'} dataKey="opp" stroke="#ff6a2b" strokeWidth={2.5} dot={false} />
+                  <Line name="You" type={b.type === 'consistency' ? 'stepAfter' : 'monotone'} dataKey="me" stroke="#4da3ff" strokeWidth={2.5} dot={false} />
+                  <Line name={opp.name} type={b.type === 'consistency' ? 'stepAfter' : 'monotone'} dataKey="opp" stroke="#8b9bb4" strokeWidth={2} dot={false} strokeDasharray="5 4" />
                 </LineChart>
               </ResponsiveContainer>
             </div>
-            <div className="text-[11px] text-mute">Units: {u}. Body-weight-relative metrics keep it fair across sizes.</div>
+            <div className="flex gap-4 text-xs text-mute">
+              <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 bg-accent" />You</span>
+              <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 bg-foe" />{opp.name}</span>
+            </div>
           </Card>
         )}
 
-        {/* trash talk */}
-        <Card className="!p-3">
-          <Label>Trash talk</Label>
-          <div ref={feedRef} className="space-y-2 max-h-72 overflow-y-auto no-scrollbar">
-            {b.messages.length === 0 && <div className="text-xs text-mute text-center py-3">Quiet... too quiet. Say something.</div>}
+        {/* chat */}
+        <Card className="!p-0 overflow-hidden">
+          <div className="px-4 pt-4"><Label>Chat</Label></div>
+          <div ref={feedRef} className="px-4 space-y-2.5 max-h-80 overflow-y-auto no-scrollbar pb-3">
+            {b.messages.length === 0 && <div className="text-sm text-mute text-center py-4">No messages yet.</div>}
             {b.messages.map((m) => {
               const mine = m.userId === me
               const p = s.people[m.userId]
-              const emojiOnly = m.text.length <= 2
               return (
                 <div key={m.id} className={`flex items-end gap-2 animate-slideup ${mine ? 'flex-row-reverse' : ''}`}>
                   <Avatar p={p} size={26} />
-                  <div className={`max-w-[75%] ${emojiOnly ? 'text-3xl' : `rounded-2xl px-3 py-2 text-sm ${mine ? 'bg-accent text-black rounded-br-sm font-semibold' : 'bg-card2 rounded-bl-sm'}`}`}>{m.text}</div>
+                  <div className={`max-w-[75%] rounded-2xl overflow-hidden text-sm ${mine ? 'bg-accent text-black rounded-br-sm' : 'bg-card2 rounded-bl-sm'}`}>
+                    {m.img && <img src={m.img} alt="Shared photo" className="w-full max-h-64 object-cover" />}
+                    {m.text && <div className="px-3 py-2">{m.text}</div>}
+                  </div>
                 </div>
               )
             })}
@@ -243,15 +246,27 @@ export function BattleDetail({ id }: { id: string }) {
               </div>
             )}
           </div>
-          <div className="flex gap-1.5 mt-3">
-            {REACTIONS.map((r) => (
-              <button key={r} onClick={() => send(r)} className="flex-1 rounded-xl bg-card2 py-2 text-xl active:scale-75 transition cursor-pointer hover:bg-zinc-800">{r}</button>
-            ))}
-          </div>
-          <div className="flex gap-1.5 overflow-x-auto no-scrollbar mt-2 -mx-3 px-3">
-            {TRASH_TALK.map((t) => (
-              <button key={t} onClick={() => send(t)} className="shrink-0 rounded-full border border-line px-3 py-1.5 text-xs font-semibold hover:border-accent cursor-pointer">{t}</button>
-            ))}
+          {draftImg && (
+            <div className="px-4 pb-2 flex items-center gap-2">
+              <img src={draftImg} alt="Attachment preview" className="h-14 w-14 rounded-lg object-cover" />
+              <button className="text-xs text-mute cursor-pointer" onClick={() => setDraftImg(null)}>Remove</button>
+            </div>
+          )}
+          <div className="border-t border-line flex items-center gap-2 p-2">
+            <button onClick={attach} className="h-10 w-10 rounded-xl grid place-items-center text-zinc-400 hover:text-white hover:bg-card2 cursor-pointer" aria-label="Attach a photo">
+              <Icon name="image" size={20} />
+            </button>
+            <input
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && submit()}
+              placeholder={`Message ${opp.name}…`}
+              maxLength={280}
+              className="flex-1 bg-transparent text-sm outline-none placeholder:text-zinc-600"
+            />
+            <button onClick={submit} disabled={!draft.trim() && !draftImg} className="h-10 w-10 rounded-xl bg-accent text-black grid place-items-center disabled:opacity-30 cursor-pointer" aria-label="Send">
+              <Icon name="send" size={17} />
+            </button>
           </div>
         </Card>
       </div>
@@ -292,7 +307,7 @@ export function NewBattle({ opponentId }: { opponentId?: string }) {
             {s.friendIds.map((id) => {
               const p = s.people[id]
               return (
-                <button key={id} onClick={() => setOpp(id)} className={`flex flex-col items-center gap-1 rounded-2xl py-2 border transition cursor-pointer ${opp === id ? 'border-foe bg-foe/10' : 'border-transparent'}`}>
+                <button key={id} onClick={() => setOpp(id)} className={`flex flex-col items-center gap-1 rounded-2xl py-2 border transition cursor-pointer ${opp === id ? 'border-accent bg-accent/10' : 'border-transparent'}`}>
                   <Avatar p={p} size={44} ring={opp === id} />
                   <span className="text-[11px] font-bold truncate w-full text-center">{p.name}</span>
                 </button>
@@ -306,8 +321,7 @@ export function NewBattle({ opponentId }: { opponentId?: string }) {
           <div className="grid grid-cols-2 gap-2">
             {(Object.keys(BATTLE_META) as BattleType[]).map((t) => (
               <button key={t} onClick={() => setType(t)} className={`text-left rounded-2xl p-3 border transition cursor-pointer ${type === t ? 'border-accent bg-accent/10' : 'border-line bg-card'}`}>
-                <div className="text-2xl">{BATTLE_META[t].emoji}</div>
-                <div className="font-black text-sm mt-1">{BATTLE_META[t].name}</div>
+                <div className="font-black text-sm">{BATTLE_META[t].name}</div>
                 <div className="text-[11px] text-mute leading-tight mt-0.5">{BATTLE_META[t].desc}</div>
               </button>
             ))}
@@ -336,8 +350,8 @@ export function NewBattle({ opponentId }: { opponentId?: string }) {
           <Segmented options={[{ v: '1', label: '1 week' }, { v: '2', label: '2 weeks' }, { v: '4', label: '4 weeks' }]} value={weeks} onChange={setWeeks} />
         </div>
 
-        <Btn size="lg" variant="foe" className="w-full uppercase italic font-black text-lg" disabled={!opp} onClick={create}>
-          {opp ? `Challenge ${s.people[opp].name} ⚔️` : 'Pick an opponent'}
+        <Btn size="lg" className="w-full uppercase italic font-black text-lg" disabled={!opp} onClick={create}>
+          {opp ? `Challenge ${s.people[opp].name}` : 'Pick an opponent'}
         </Btn>
         <div className="flex items-start gap-2 text-[11px] text-mute">
           <Icon name="info" size={14} className="shrink-0 mt-0.5" />

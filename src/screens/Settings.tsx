@@ -1,0 +1,168 @@
+import { useState, type ReactNode } from 'react'
+import { useStore } from '../lib/store'
+import { useNav, ScreenHeader, Toggle, Segmented, Btn, Input } from '../components/ui'
+import { Icon } from '../components/Icon'
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div>
+      <div className="text-[11px] font-bold uppercase tracking-[.14em] text-mute mb-2 px-1">{title}</div>
+      <div className="rounded-2xl bg-card border border-line divide-y divide-line overflow-hidden">{children}</div>
+    </div>
+  )
+}
+
+function Row({ label, sub, right, onClick, danger }: { label: string; sub?: string; right?: ReactNode; onClick?: () => void; danger?: boolean }) {
+  const Comp = onClick ? 'button' : 'div'
+  return (
+    <Comp onClick={onClick} className={`w-full flex items-center gap-3 px-4 py-3.5 text-left ${onClick ? 'hover:bg-card2 cursor-pointer' : ''}`}>
+      <div className="flex-1 min-w-0">
+        <div className={`text-sm font-semibold ${danger ? 'text-bad' : ''}`}>{label}</div>
+        {sub && <div className="text-xs text-mute mt-0.5">{sub}</div>}
+      </div>
+      {right ?? (onClick ? <Icon name="right" size={16} className="text-zinc-600" /> : null)}
+    </Comp>
+  )
+}
+
+export default function Settings() {
+  const { s, set, reset, toast } = useStore()
+  const nav = useNav()
+  const [confirmReset, setConfirmReset] = useState(false)
+  const [key, setKey] = useState(s.settings.usdaKey ?? '')
+  const st = s.settings
+  const upd = (patch: Partial<typeof st>) => set((x) => ({ ...x, settings: { ...x.settings, ...patch } }))
+  const setPriv = (k: keyof typeof st.privacy, v: boolean) => upd({ privacy: { ...st.privacy, [k]: v } })
+
+  const exportData = () => {
+    const blob = new Blob([JSON.stringify(s, null, 2)], { type: 'application/json' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `lockedin-data-${new Date().toISOString().slice(0, 10)}.json`
+    a.click()
+    URL.revokeObjectURL(a.href)
+  }
+
+  return (
+    <div className="pb-12">
+      <ScreenHeader title="Settings" onBack={nav.pop} />
+      <div className="px-4 pt-5 space-y-6">
+        <Section title="Account">
+          <Row label="Profile" sub="Photo, name, friends" onClick={() => nav.push({ kind: 'profile' })} />
+          <Row label="Body & goal" sub="Height, weight, goal, activity level" onClick={() => nav.push({ kind: 'bodyGoal' })} />
+          <Row label="Training split" sub={s.schedules[s.meId].template === 'None' ? 'Not set up' : s.schedules[s.meId].template} onClick={() => nav.push({ kind: 'splitEditor' })} />
+        </Section>
+
+        <Section title="Preferences">
+          <Row label="Units" right={<div className="w-28"><Segmented options={[{ v: 'lb', label: 'lb' }, { v: 'kg', label: 'kg' }]} value={st.unit} onChange={(v) => upd({ unit: v })} /></div>} />
+          <Row label="Rest timer" sub="Starts after each completed set" right={<div className="w-40"><Segmented options={['60', '90', '120', '180'].map((v) => ({ v, label: `${v}s` }))} value={String(st.restSec)} onChange={(v) => upd({ restSec: Number(v) })} /></div>} />
+          <Row label="Notifications" sub="Battle updates, streak reminders" right={<Toggle on={st.notifications} onChange={(v) => upd({ notifications: v })} />} />
+        </Section>
+
+        <Section title="Privacy: what friends can see">
+          <Row label="Body weight" right={<Toggle on={st.privacy.weight} onChange={(v) => setPriv('weight', v)} />} />
+          <Row label="Progress photos" right={<Toggle on={st.privacy.photos} onChange={(v) => setPriv('photos', v)} />} />
+          <Row label="Calories & meals" right={<Toggle on={st.privacy.calories} onChange={(v) => setPriv('calories', v)} />} />
+          <div className="px-4 py-3 text-xs text-mute">Your lifts, workouts and Locked-In Score are always visible to your squad. That's how the competition works.</div>
+        </Section>
+
+        <Section title="Food database">
+          <div className="px-4 py-3.5 space-y-2">
+            <div className="text-sm font-semibold">USDA API key</div>
+            <div className="text-xs text-mute">Optional. Without one, the app uses a shared demo key with a low hourly limit. A free key from api.data.gov removes the limit.</div>
+            <div className="flex gap-2">
+              <Input placeholder="Paste key" value={key} onChange={(e) => setKey(e.target.value)} />
+              <Btn size="sm" onClick={() => { upd({ usdaKey: key.trim() || undefined }); toast('Saved') }}>Save</Btn>
+            </div>
+          </div>
+        </Section>
+
+        <Section title="Your data">
+          <Row label="Export my data" sub="Download everything as a JSON file" onClick={exportData} />
+          {confirmReset ? (
+            <div className="px-4 py-3 flex gap-2">
+              <Btn variant="ghost" className="flex-1" onClick={() => setConfirmReset(false)}>Cancel</Btn>
+              <Btn variant="danger" className="flex-1" onClick={() => { reset(); toast('Demo data restored'); nav.setTab('home') }}>Erase & reseed</Btn>
+            </div>
+          ) : (
+            <Row label="Reset demo data" sub="Erases what you've logged on this device" danger onClick={() => setConfirmReset(true)} />
+          )}
+        </Section>
+
+        <Section title="Legal">
+          <Row label="Terms of Service" onClick={() => nav.push({ kind: 'legal', doc: 'terms' })} />
+          <Row label="Privacy Policy" onClick={() => nav.push({ kind: 'legal', doc: 'privacy' })} />
+          <Row label="Health & safety disclaimer" onClick={() => nav.push({ kind: 'legal', doc: 'health' })} />
+          <Row label="Data sources & licenses" onClick={() => nav.push({ kind: 'legal', doc: 'data' })} />
+        </Section>
+
+        <div className="text-center text-xs text-mute">LockedIn · prototype v0.2</div>
+      </div>
+    </div>
+  )
+}
+
+const DOCS: Record<'terms' | 'privacy' | 'health' | 'data', { title: string; body: [string, string][] }> = {
+  terms: {
+    title: 'Terms of Service',
+    body: [
+      ['Using LockedIn', 'LockedIn is a fitness tracking and friendly competition app. By using it you agree to these terms. You must be at least 13 years old (or the minimum age in your country) to use the app.'],
+      ['Your account and content', 'You are responsible for what you log and post, including messages and photos in battles. Do not post content that is illegal, harassing, hateful, sexually explicit or that you do not have the rights to.'],
+      ['Fair play', 'Battles and leaderboards are for fun. Logging fake lifts or workouts to win may lead to removal from groups or suspension.'],
+      ['Trash talk', 'Keep it competitive, not cruel. We may remove messages or accounts that bully or threaten other users.'],
+      ['No warranty', 'The app is provided "as is". Scores, calorie targets and nutrition data are estimates and may be inaccurate.'],
+      ['Changes', 'We may update these terms. If changes are significant, we will let you know in the app.'],
+    ],
+  },
+  privacy: {
+    title: 'Privacy Policy',
+    body: [
+      ['What we store', 'Your profile (name, photo), body stats, workouts, meals, body weight, progress photos and battle messages.'],
+      ['Where it lives', 'In this prototype, everything is stored only on this device, in your browser. Nothing is sent to a LockedIn server.'],
+      ['Food search', 'When you search for food online, your search text is sent to USDA FoodData Central and Open Food Facts to find matching foods. No other personal data is sent.'],
+      ['What friends see', 'Your squad can see your lifts, workouts and Locked-In Score. Body weight, progress photos and calories are shared only if you turn them on in Settings.'],
+      ['Health data', 'Weight, measurements and nutrition are sensitive. We will never sell your data or use it for advertising.'],
+      ['Your rights', 'You can export or erase your data at any time from Settings.'],
+    ],
+  },
+  health: {
+    title: 'Health & safety',
+    body: [
+      ['Not medical advice', 'LockedIn provides general fitness information. It is not a substitute for advice from a doctor, dietitian or qualified coach.'],
+      ['Check with a professional', 'Talk to a healthcare provider before starting a new training or nutrition program, especially if you have a medical condition, injury, are pregnant, or are under 18.'],
+      ['Train safely', 'Use proper form, a spotter for heavy lifts and appropriate safety equipment. Stop if you feel pain, dizziness or shortness of breath.'],
+      ['Calorie targets', 'Targets are estimates from a standard formula (Mifflin-St Jeor). They never drop below 1,200 kcal (women) or 1,500 kcal (men). Very low-calorie diets should be medically supervised.'],
+      ['Competition', 'Battles are meant to motivate, not to push you past safe limits. Rest days count toward your streak for a reason.'],
+    ],
+  },
+  data: {
+    title: 'Data sources & licenses',
+    body: [
+      ['USDA FoodData Central', 'Generic food nutrition data from the U.S. Department of Agriculture, Agricultural Research Service. Public domain.'],
+      ['Open Food Facts', 'Branded product data from Open Food Facts (openfoodfacts.org), a crowdsourced database available under the Open Database License (ODbL). Data may contain errors; check labels when it matters.'],
+      ['Estimated 1RM', 'Calculated with the Epley formula.'],
+      ['Relative strength', 'Uses the DOTS coefficient to compare lifters of different body weights.'],
+      ['Open-source software', 'Built with React, Vite, Tailwind CSS and Recharts (MIT licensed).'],
+    ],
+  },
+}
+
+export function Legal({ doc }: { doc: keyof typeof DOCS }) {
+  const nav = useNav()
+  const d = DOCS[doc]
+  return (
+    <div className="pb-12">
+      <ScreenHeader title={d.title} onBack={nav.pop} />
+      <div className="px-5 pt-4 space-y-5">
+        <div className="rounded-xl bg-accent/10 border border-accent/30 px-3 py-2 text-xs text-sky">Draft for the prototype. Have a lawyer review before a public launch.</div>
+        {d.body.map(([h, p]) => (
+          <div key={h}>
+            <div className="font-bold mb-1">{h}</div>
+            <p className="text-sm text-zinc-400 leading-relaxed">{p}</p>
+          </div>
+        ))}
+        <div className="text-xs text-mute">Last updated {new Date().toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}</div>
+      </div>
+    </div>
+  )
+}

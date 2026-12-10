@@ -22,7 +22,7 @@ const P = (p: Omit<Person, 'goalWeightKg'> & { goalWeightKg?: number }): Person 
 
 export const PROFILES: Profile[] = [
   {
-    person: P({ id: 'me', name: 'You', handle: '@you', avatar: '🦁', color: '#c6ff3d', tagline: 'Locked in since day one', sex: 'M', age: 27, heightCm: 180, activity: 1.55, goal: 'bulk', goalWeightKg: 86 }),
+    person: P({ id: 'me', name: 'You', handle: '@you', avatar: '🦁', color: '#4da3ff', tagline: 'Locked in since day one', sex: 'M', age: 27, heightCm: 180, activity: 1.55, goal: 'bulk', goalWeightKg: 86, rateKgWk: 0.25, experience: 'intermediate' }),
     startKg: 81, trendKgWk: 0.18, template: 'PPL', adherence: 0.86, nutrition: 0.62, logFood: 0.92,
     base: { B: 205, S: 265, D: 335, O: 125 }, gainWk: 0.009, setsMain: 4, setsAcc: 3, seed: 11,
   },
@@ -189,7 +189,7 @@ export function buildSeed(): State {
   ]
 
   return {
-    version: 1,
+    version: 2,
     meId: 'me',
     people,
     friendIds: PROFILES.filter((p) => p.person.id !== 'me').map((p) => p.person.id),
@@ -207,6 +207,8 @@ export function buildSeed(): State {
     measurements,
     reactions: {},
     activeWorkout: null,
-    settings: { unit: 'lb', restSec: 90, privacy: { weight: true, photos: false, calories: true } },
+    manualPRs: [],
+    progressPhotos: [],
+    settings: { unit: 'lb', restSec: 90, privacy: { weight: true, photos: false, calories: true }, featuredLifts: ['bench', 'squat', 'deadlift'], notifications: true },
   }
 }

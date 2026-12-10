@@ -1,14 +1,17 @@
 @import "tailwindcss";
 
 @theme {
-  --color-ink: #09090b;
-  --color-card: #141418;
-  --color-card2: #1b1b21;
-  --color-line: #27272f;
-  --color-mute: #8b8b96;
-  --color-accent: #c6ff3d;
-  --color-accent2: #9be01d;
-  --color-foe: #ff6a2b;
+  --color-ink: #07090d;
+  --color-card: #10141b;
+  --color-card2: #171d27;
+  --color-line: #222a37;
+  --color-mute: #8592a6;
+  --color-accent: #4da3ff;
+  --color-accent2: #3b8ef0;
+  --color-foe: #8b9bb4;
+  --color-bad: #f87171;
+  --color-sky: #9dd0ff;
+  --color-deep: #2563eb;
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --animate-pop: pop 0.35s cubic-bezier(.2,1.6,.4,1);
   --animate-slideup: slideup 0.28s cubic-bezier(.2,.9,.3,1);
@@ -23,7 +26,7 @@
 @keyframes pop { 0% { transform: scale(.6); opacity: 0 } 100% { transform: scale(1); opacity: 1 } }
 @keyframes slideup { 0% { transform: translateY(40px); opacity: 0 } 100% { transform: translateY(0); opacity: 1 } }
 @keyframes fadein { from { opacity: 0 } to { opacity: 1 } }
-@keyframes glow { 0%,100% { box-shadow: 0 0 0 0 rgba(198,255,61,.0) } 50% { box-shadow: 0 0 28px 2px rgba(198,255,61,.25) } }
+@keyframes glow { 0%,100% { box-shadow: 0 0 0 0 rgba(77,163,255,.0) } 50% { box-shadow: 0 0 28px 2px rgba(77,163,255,.25) } }
 @keyframes shake { 0%,100% { transform: rotate(0) } 20% { transform: rotate(-8deg) } 40% { transform: rotate(8deg) } 60% { transform: rotate(-5deg) } 80% { transform: rotate(5deg) } }
 @keyframes vsinl { from { transform: translateX(-60px); opacity: 0 } to { transform: none; opacity: 1 } }
 @keyframes vsinr { from { transform: translateX(60px); opacity: 0 } to { transform: none; opacity: 1 } }
@@ -34,7 +37,7 @@
 html, body, #root { height: 100%; }
 body {
   margin: 0;
-  background: radial-gradient(1200px 600px at 50% -10%, #1a2410 0%, #050506 55%) fixed;
+  background: radial-gradient(1200px 600px at 50% -10%, #0c1a2e 0%, #050506 55%) fixed;
   color: #f4f4f5;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;

@@ -23,15 +23,21 @@ export function dots(totalKg: number, bwKg: number, sex: 'M' | 'F') {
 }
 
 /** Mifflin-St Jeor BMR × activity, adjusted for goal */
-export function nutritionTargets(p: Pick<Person, 'sex' | 'age' | 'heightCm' | 'activity'> & { goal: Goal }, weightKg: number) {
+/** default weekly change (kg) when the user hasn't picked one */
+export const defaultRate = (g: Goal) => (g === 'cut' ? -0.45 : g === 'bulk' ? 0.25 : 0)
+
+export function nutritionTargets(p: Pick<Person, 'sex' | 'age' | 'heightCm' | 'activity'> & { goal: Goal; rateKgWk?: number }, weightKg: number) {
   const bmr = 10 * weightKg + 6.25 * p.heightCm - 5 * p.age + (p.sex === 'M' ? 5 : -161)
   const tdee = bmr * p.activity
-  const adj = p.goal === 'cut' ? -500 : p.goal === 'bulk' ? 300 : 0
+  const rate = p.goal === 'maintain' ? 0 : p.rateKgWk ?? defaultRate(p.goal)
+  // ~7700 kcal per kg of body weight, spread over the week; never go below a safe floor
+  const floor = p.sex === 'M' ? 1500 : 1200
+  const adj = Math.max(floor - tdee, (rate * 7700) / 7)
   const kcal = Math.round((tdee + adj) / 10) * 10
   const protein = Math.round(weightKg * (p.goal === 'cut' ? 2.2 : 2.0))
   const fat = Math.round((kcal * 0.25) / 9)
   const carbs = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4))
-  return { kcal, protein, carbs, fat, bmr: Math.round(bmr), tdee: Math.round(tdee) }
+  return { kcal, protein, carbs, fat, bmr: Math.round(bmr), tdee: Math.round(tdee), adj: Math.round(adj), rate }
 }
 
 /* ---------------- index (memoized per data identity) ---------------- */
@@ -345,6 +351,18 @@ export function prBoard(s: State, id: string): PR[] {
           if (v > cur.e1rm) Object.assign(cur, { w: st.w, r: st.r, e1rm: v, date: w.date })
           if (st.w > cur.heaviest) Object.assign(cur, { heaviest: st.w, heaviestDate: w.date })
         }
+      }
+    }
+  }
+  // PRs the user entered by hand (e.g. lifted before using the app)
+  if (id === s.meId) {
+    for (const mp of s.manualPRs ?? []) {
+      const v = e1rm(mp.w, mp.r)
+      const cur = m.get(mp.exId)
+      if (!cur) m.set(mp.exId, { exId: mp.exId, w: mp.w, r: mp.r, e1rm: v, date: mp.date, heaviest: mp.w, heaviestDate: mp.date })
+      else {
+        if (v > cur.e1rm) Object.assign(cur, { w: mp.w, r: mp.r, e1rm: v, date: mp.date })
+        if (mp.w > cur.heaviest) Object.assign(cur, { heaviest: mp.w, heaviestDate: mp.date })
       }
     }
   }

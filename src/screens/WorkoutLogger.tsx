@@ -191,7 +191,7 @@ export default function WorkoutLogger() {
             <div className="relative h-12 w-12">
               <svg viewBox="0 0 48 48" className="-rotate-90 h-12 w-12">
                 <circle cx="24" cy="24" r="21" stroke="#2a2a30" strokeWidth="5" fill="none" />
-                <circle cx="24" cy="24" r="21" stroke="#c6ff3d" strokeWidth="5" fill="none" strokeLinecap="round" strokeDasharray={132} strokeDashoffset={132 * (1 - restLeft / restTotal)} style={{ transition: 'stroke-dashoffset 1s linear' }} />
+                <circle cx="24" cy="24" r="21" stroke="#4da3ff" strokeWidth="5" fill="none" strokeLinecap="round" strokeDasharray={132} strokeDashoffset={132 * (1 - restLeft / restTotal)} style={{ transition: 'stroke-dashoffset 1s linear' }} />
               </svg>
               <Icon name="timer" size={18} className="absolute inset-0 m-auto text-accent" />
             </div>

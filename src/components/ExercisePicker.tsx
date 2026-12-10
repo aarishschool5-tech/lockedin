@@ -29,7 +29,7 @@ export default function ExercisePicker({ open, onClose, onPick, exclude = [] }: 
 
   return (
     <Sheet open={open} onClose={onClose} title="Add exercise">
-      <div className="space-y-3 sticky top-0 bg-[#111114] pb-2 z-10">
+      <div className="space-y-3 sticky top-0 bg-[#0e1219] pb-2 z-10">
         <Input autoFocus placeholder="Search 40+ lifts…" value={q} onChange={(e) => setQ(e.target.value)} />
         <Chips options={[{ v: 'All' as const, label: 'All' }, ...MUSCLES.map((x) => ({ v: x, label: x }))]} value={m} onChange={setM} />
       </div>

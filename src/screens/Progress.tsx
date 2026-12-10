@@ -1,26 +1,27 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '../lib/store'
-import { Card, Btn, Segmented, ScreenHeader, Label, Chips, Empty, chartTooltip, Toggle } from '../components/ui'
+import { Card, Btn, Segmented, ScreenHeader, Label, Chips, Empty, chartTooltip, Toggle, Sheet } from '../components/ui'
+import ExercisePicker from '../components/ExercisePicker'
+import { pickImage, readImage } from '../lib/image'
 import { Icon } from '../components/Icon'
 import NumField from '../components/NumField'
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, ReferenceLine, CartesianGrid, ComposedChart, Scatter, Legend } from 'recharts'
 import { exerciseHistory, prBoard, exName, weightSeries, weightOn, dotsScore, allExercises } from '../lib/score'
 import { MAIN_LIFTS } from '../lib/data'
-import { roundW, fromDisp, toDisp, fmtW, fmtDate, todayStr, addDays, cmToIn, relDay } from '../lib/util'
+import { roundW, fromDisp, toDisp, fmtW, fmtDate, todayStr, addDays, relDay, uid } from '../lib/util'
 
-type View = 'lifts' | 'prs' | 'weight' | 'body'
+type View = 'lifts' | 'prs' | 'weight'
 
 export default function Progress() {
   const [v, setV] = useState<View>('lifts')
   return (
     <div>
-      <ScreenHeader title="Progress" sub="Numbers don't lie" />
-      <div className="px-4 pt-4 space-y-4">
-        <Segmented options={[{ v: 'lifts', label: 'Lifts' }, { v: 'prs', label: 'PR Board' }, { v: 'weight', label: 'Weight' }, { v: 'body', label: 'Body' }]} value={v} onChange={setV} />
+      <ScreenHeader title="Progress" />
+      <div className="px-5 pt-5 space-y-5">
+        <Segmented options={[{ v: 'lifts', label: 'Lifts' }, { v: 'prs', label: 'PR Board' }, { v: 'weight', label: 'Weight' }]} value={v} onChange={setV} />
         {v === 'lifts' && <Lifts />}
         {v === 'prs' && <PRs />}
         {v === 'weight' && <Weight />}
-        {v === 'body' && <Body />}
       </div>
     </div>
   )
@@ -61,8 +62,8 @@ function Lifts() {
                 <YAxis tick={{ fill: '#71717a', fontSize: 10 }} tickLine={false} axisLine={false} domain={['dataMin - 10', 'dataMax + 5']} width={40} />
                 <Tooltip {...chartTooltip} />
                 <Legend wrapperStyle={{ fontSize: 11 }} iconType="circle" iconSize={8} />
-                <Line name="Est. 1RM" type="monotone" dataKey="e1rm" stroke="#c6ff3d" strokeWidth={2.5} dot={false} />
-                <Line name="Top set" type="monotone" dataKey="top" stroke="#ff6a2b" strokeWidth={2} dot={{ r: 2 }} strokeDasharray="4 3" />
+                <Line name="Est. 1RM" type="monotone" dataKey="e1rm" stroke="#4da3ff" strokeWidth={2.5} dot={false} />
+                <Line name="Top set" type="monotone" dataKey="top" stroke="#8b9bb4" strokeWidth={2} dot={{ r: 2 }} strokeDasharray="4 3" />
               </LineChart>
             </ResponsiveContainer>
           ) : (
@@ -82,51 +83,124 @@ function Lifts() {
 }
 
 function PRs() {
-  const { s } = useStore()
+  const { s, set, toast } = useStore()
   const u = s.settings.unit
-  const bw = weightOn(s, s.meId)
-  const prs = prBoard(s, s.meId).filter((p) => p.w > 0)
-  const main = MAIN_LIFTS.map((id) => prs.find((p) => p.exId === id)).filter(Boolean) as typeof prs
-  const rest = prs.filter((p) => !MAIN_LIFTS.includes(p.exId)).sort((a, b) => b.e1rm - a.e1rm)
-  const dots = dotsScore(s, s.meId)
-  const recent = (d: string) => d >= addDays(todayStr(), -7)
-  const muscle = (id: string) => allExercises(s).find((e) => e.id === id)?.muscle
+  const prs = prBoard(s, s.meId)
+  const featured = s.settings.featuredLifts
+  const [editing, setEditing] = useState(false)
+  const [picker, setPicker] = useState(false)
+  const [allOpen, setAllOpen] = useState(false)
+  const days = Array.from(new Set(s.schedules[s.meId].days.filter((d) => d.label !== 'Rest').map((d) => d.label)))
+  const [day, setDay] = useState<string>(days[0] ?? 'All')
+  const [setting, setSetting] = useState<string | null>(null)
+
+  const setFeatured = (ids: string[]) => set((x) => ({ ...x, settings: { ...x.settings, featuredLifts: ids } }))
+  const dayEx = day === 'All'
+    ? Array.from(new Set([...s.schedules[s.meId].days.flatMap((d) => d.exIds), ...prs.map((p) => p.exId)]))
+    : Array.from(new Set(s.schedules[s.meId].days.filter((d) => d.label === day).flatMap((d) => d.exIds)))
+
   return (
-    <div className="space-y-3">
-      <Card className="flex items-center justify-between">
-        <div>
-          <Label>DOTS score</Label>
-          <div className="text-4xl font-black italic num text-accent leading-none">{dots.toFixed(0)}</div>
+    <div className="space-y-5">
+      <div>
+        <div className="flex items-center justify-between">
+          <Label>Featured PRs</Label>
+          <button className="text-xs font-semibold text-accent -mt-2 cursor-pointer" onClick={() => setEditing(!editing)}>{editing ? 'Done' : 'Edit'}</button>
         </div>
-        <div className="text-right text-xs text-mute max-w-[55%]">Squat + bench + deadlift, adjusted for body weight. This is how "Strongest" is ranked.</div>
-      </Card>
-      <div className="grid grid-cols-2 gap-2">
-        {main.map((p) => (
-          <Card key={p.exId} className="!p-3 relative overflow-hidden">
-            {recent(p.date) && <span className="absolute top-2 right-2 text-[9px] font-black bg-accent text-black rounded-full px-1.5 py-0.5">NEW</span>}
-            <div className="text-[11px] text-mute font-bold uppercase tracking-wider">{exName(s, p.exId)}</div>
-            <div className="text-3xl font-black italic num">{fmtW(p.w, u, false)}<span className="text-sm text-mute not-italic">×{p.r}</span></div>
-            <div className="text-[11px] text-zinc-400 num">e1RM {fmtW(p.e1rm, u)} · {(p.e1rm / bw).toFixed(2)}×BW</div>
-            <div className="text-[10px] text-mute mt-1">{fmtDate(p.date, { month: 'short', day: 'numeric', year: 'numeric' })}</div>
-          </Card>
-        ))}
+        <div className="grid grid-cols-2 gap-3">
+          {featured.map((id) => {
+            const p = prs.find((x) => x.exId === id)
+            return (
+              <Card key={id} className={`!p-4 relative ${editing ? 'animate-shake' : ''}`}>
+                {editing && (
+                  <button onClick={() => setFeatured(featured.filter((x) => x !== id))} className="absolute -top-2 -right-2 h-6 w-6 rounded-full bg-zinc-700 grid place-items-center cursor-pointer" aria-label={`Remove ${exName(s, id)}`}>
+                    <Icon name="x" size={13} stroke={3} />
+                  </button>
+                )}
+                <div className="text-xs text-mute font-semibold truncate">{exName(s, id)}</div>
+                {p ? (
+                  <>
+                    <div className="text-3xl font-black italic num mt-1">{fmtW(p.w, u, false)}<span className="text-sm text-mute not-italic font-semibold"> {u} × {p.r}</span></div>
+                    <div className="text-[11px] text-mute mt-1">{fmtDate(p.date, { month: 'short', day: 'numeric', year: 'numeric' })}</div>
+                  </>
+                ) : (
+                  <button className="text-sm text-accent font-semibold mt-2 cursor-pointer" onClick={() => setSetting(id)}>Set a PR</button>
+                )}
+              </Card>
+            )
+          })}
+          {featured.length < 4 && (
+            <button onClick={() => setPicker(true)} className="rounded-2xl border border-dashed border-zinc-700 grid place-items-center min-h-[104px] text-sm font-semibold text-mute hover:border-accent hover:text-accent cursor-pointer">
+              <span className="flex flex-col items-center gap-1"><Icon name="plus" /> Add PR widget</span>
+            </button>
+          )}
+        </div>
+        <div className="text-[11px] text-mute mt-2">Up to 4. Tap Edit to remove one.</div>
       </div>
-      <Label>All lifts</Label>
-      <div className="rounded-2xl border border-line overflow-hidden divide-y divide-line">
-        {rest.map((p) => (
-          <div key={p.exId} className="flex items-center px-3 py-2.5 bg-card">
-            <div className="flex-1">
-              <div className="text-sm font-bold">{exName(s, p.exId)}</div>
-              <div className="text-[10px] text-mute">{muscle(p.exId)} · {relDay(p.date)}</div>
-            </div>
-            <div className="text-right">
-              <div className="text-sm font-black num">{fmtW(p.w, u)} × {p.r}</div>
-              <div className="text-[10px] text-mute num">e1RM {fmtW(p.e1rm, u, false)}</div>
+
+      <div className="rounded-2xl border border-line bg-card overflow-hidden">
+        <button onClick={() => setAllOpen(!allOpen)} className="w-full flex items-center justify-between px-4 py-4 cursor-pointer">
+          <span className="font-bold">All lifts</span>
+          <span className={`transition ${allOpen ? 'rotate-180' : ''}`}><Icon name="minimize" size={18} /></span>
+        </button>
+        {allOpen && (
+          <div className="px-4 pb-4 animate-fadein">
+            <select value={day} onChange={(e) => setDay(e.target.value)} className="w-full rounded-xl bg-card2 border border-line px-3 py-2.5 text-sm font-semibold outline-none mb-3">
+              {days.map((d) => <option key={d} value={d}>{d} day</option>)}
+              <option value="All">All exercises</option>
+            </select>
+            <div className="divide-y divide-line">
+              {dayEx.map((id) => {
+                const p = prs.find((x) => x.exId === id)
+                return (
+                  <button key={id} onClick={() => setSetting(id)} className="w-full flex items-center py-3 text-left cursor-pointer">
+                    <span className="flex-1 text-sm font-semibold">{exName(s, id)}</span>
+                    {p ? <span className="text-sm font-bold num">{fmtW(p.w, u)} × {p.r}</span> : <span className="text-xs text-accent font-semibold">Set PR</span>}
+                    <Icon name="right" size={14} className="text-zinc-600 ml-2" />
+                  </button>
+                )
+              })}
             </div>
           </div>
-        ))}
+        )}
       </div>
+
+      <ExercisePicker open={picker} onClose={() => setPicker(false)} exclude={featured} onPick={(id) => setFeatured([...featured, id].slice(0, 4))} />
+      <SetPRSheet exId={setting} onClose={() => setSetting(null)} onSave={(w, r, date) => {
+        if (!setting) return
+        set((x) => ({ ...x, manualPRs: [...x.manualPRs, { id: uid(), exId: setting, w: fromDisp(w, u), r, date }] }))
+        toast('PR saved')
+        setSetting(null)
+      }} />
     </div>
+  )
+}
+
+function SetPRSheet({ exId, onClose, onSave }: { exId: string | null; onClose: () => void; onSave: (w: number, r: number, date: string) => void }) {
+  const { s } = useStore()
+  const u = s.settings.unit
+  const cur = exId ? prBoard(s, s.meId).find((p) => p.exId === exId) : undefined
+  const [w, setW] = useState<number | undefined>()
+  const [r, setR] = useState<number | undefined>(1)
+  const [date, setDate] = useState(todayStr())
+  return (
+    <Sheet open={!!exId} onClose={onClose} title={exId ? exName(s, exId) : ''}>
+      <div className="space-y-4 pt-1">
+        <div className="rounded-xl bg-card2 px-4 py-3 text-sm">
+          <span className="text-mute">Current best: </span>
+          <b>{cur ? `${fmtW(cur.w, u)} × ${cur.r}` : 'none yet'}</b>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div><div className="text-xs font-bold text-mute mb-1.5">Weight ({u})</div><NumField value={w} onCommit={setW} className="!text-lg !py-3" /></div>
+          <div><div className="text-xs font-bold text-mute mb-1.5">Reps</div><NumField value={r} onCommit={setR} className="!text-lg !py-3" /></div>
+        </div>
+        <div>
+          <div className="text-xs font-bold text-mute mb-1.5">Date</div>
+          <input type="date" value={date} max={todayStr()} onChange={(e) => setDate(e.target.value)} className="w-full rounded-xl bg-card2 border border-line px-3 py-3 text-sm outline-none [color-scheme:dark]" />
+        </div>
+        <Btn size="lg" className="w-full" disabled={!w || !r} onClick={() => w && r && onSave(w, Math.round(r), date)}>Save PR</Btn>
+        <div className="text-[11px] text-mute text-center">PRs you log in workouts are tracked automatically. Use this for lifts done before LockedIn.</div>
+      </div>
+    </Sheet>
   )
 }
 
@@ -198,13 +272,14 @@ function Weight() {
               <XAxis dataKey="label" tick={{ fill: '#71717a', fontSize: 10 }} tickLine={false} axisLine={false} minTickGap={28} />
               <YAxis tick={{ fill: '#71717a', fontSize: 10 }} tickLine={false} axisLine={false} domain={[(min: number) => Math.floor(Math.min(min, goalD) - 1), (max: number) => Math.ceil(Math.max(max, goalD) + 1)]} width={40} />
               <Tooltip {...chartTooltip} />
-              <ReferenceLine y={goalD} stroke="#ff6a2b" strokeDasharray="5 4" label={{ value: 'Goal', fill: '#ff6a2b', fontSize: 10, position: 'insideTopRight' }} />
+              <ReferenceLine y={goalD} stroke="#8b9bb4" strokeDasharray="5 4" label={{ value: 'Goal', fill: '#8b9bb4', fontSize: 10, position: 'insideTopRight' }} />
               <Scatter name="Daily" dataKey="w" fill="#52525b" />
-              <Line name="7-day avg" type="monotone" dataKey="ma" stroke="#c6ff3d" strokeWidth={2.5} dot={false} />
+              <Line name="7-day avg" type="monotone" dataKey="ma" stroke="#4da3ff" strokeWidth={2.5} dot={false} />
             </ComposedChart>
           </ResponsiveContainer>
         </div>
       </Card>
+      <Photos />
       <Label>Recent entries</Label>
       <div className="rounded-2xl border border-line overflow-hidden divide-y divide-line">
         {[...series].reverse().slice(0, 7).map((e) => (
@@ -218,75 +293,44 @@ function Weight() {
   )
 }
 
-function Body() {
+function Photos() {
   const { s, set, toast } = useStore()
-  const imperial = s.settings.unit === 'lb'
-  const conv = (cm?: number) => (cm === undefined ? undefined : +(imperial ? cmToIn(cm) : cm).toFixed(1))
-  const back = (v?: number) => (v === undefined ? undefined : imperial ? v * 2.54 : v)
-  const last = s.measurements[s.measurements.length - 1]
-  const [arm, setArm] = useState(conv(last?.armCm))
-  const [chest, setChest] = useState(conv(last?.chestCm))
-  const [waist, setWaist] = useState(conv(last?.waistCm))
-  const [photoPrivate, setPhotoPrivate] = useState(!s.settings.privacy.photos)
-  const ul = imperial ? 'in' : 'cm'
-  const data = s.measurements.map((m) => ({ label: fmtDate(m.date), Arm: conv(m.armCm), Chest: conv(m.chestCm), Waist: conv(m.waistCm) }))
-  const save = () => {
-    const today = todayStr()
-    set((x) => ({ ...x, measurements: [...x.measurements.filter((m) => m.date !== today), { date: today, armCm: back(arm), chestCm: back(chest), waistCm: back(waist) }] }))
-    toast('Measurements saved')
+  const shared = s.settings.privacy.photos
+  const add = async () => {
+    const f = await pickImage()
+    if (!f) return
+    try {
+      const img = await readImage(f, 720, 0.72)
+      set((x) => ({ ...x, progressPhotos: [...x.progressPhotos, { id: uid(), date: todayStr(), img }] }))
+      toast('Photo added')
+    } catch {
+      toast("Couldn't read that image")
+    }
   }
   return (
-    <div className="space-y-3">
-      <Card>
-        <Label>Measurements ({ul})</Label>
-        <div className="grid grid-cols-3 gap-2">
-          {([['Arm', arm, setArm], ['Chest', chest, setChest], ['Waist', waist, setWaist]] as const).map(([l, v, fn]) => (
-            <div key={l}>
-              <div className="text-[10px] text-mute mb-1 uppercase font-bold">{l}</div>
-              <NumField value={v} onCommit={fn} step={0.1} />
-            </div>
-          ))}
+    <Card>
+      <div className="flex items-center justify-between mb-3">
+        <Label>Progress photos</Label>
+        <div className="flex items-center gap-2 text-xs text-mute -mt-2">
+          {shared ? 'Friends can see' : <><Icon name="lock" size={13} /> Private</>}
+          <Toggle on={!shared} onChange={(v) => set((x) => ({ ...x, settings: { ...x.settings, privacy: { ...x.settings.privacy, photos: !v } } }))} />
         </div>
-        <Btn className="w-full mt-3" onClick={save}>Save today</Btn>
-      </Card>
-      <Card>
-        <Label>Over time</Label>
-        <div className="h-48 -ml-3">
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={data}>
-              <CartesianGrid stroke="#1f1f25" vertical={false} />
-              <XAxis dataKey="label" tick={{ fill: '#71717a', fontSize: 10 }} tickLine={false} axisLine={false} minTickGap={24} />
-              <YAxis yAxisId="a" tick={{ fill: '#71717a', fontSize: 10 }} tickLine={false} axisLine={false} width={36} domain={['dataMin - 1', 'dataMax + 1']} />
-              <YAxis yAxisId="b" orientation="right" tick={{ fill: '#71717a', fontSize: 10 }} tickLine={false} axisLine={false} width={36} domain={['dataMin - 2', 'dataMax + 2']} />
-              <Tooltip {...chartTooltip} />
-              <Legend wrapperStyle={{ fontSize: 11 }} iconType="circle" iconSize={8} />
-              <Line yAxisId="a" dataKey="Arm" stroke="#c6ff3d" strokeWidth={2} dot={false} />
-              <Line yAxisId="b" dataKey="Chest" stroke="#38bdf8" strokeWidth={2} dot={false} />
-              <Line yAxisId="b" dataKey="Waist" stroke="#ff6a2b" strokeWidth={2} dot={false} />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-      </Card>
-      <Card>
-        <div className="flex items-center justify-between mb-3">
-          <Label>Progress photos</Label>
-          <div className="flex items-center gap-2 text-xs text-mute -mt-2">
-            <Icon name="lock" size={14} /> Private
-            <Toggle on={photoPrivate} onChange={(v) => { setPhotoPrivate(v); set((x) => ({ ...x, settings: { ...x.settings, privacy: { ...x.settings.privacy, photos: !v } } })) }} />
-          </div>
-        </div>
-        <div className="grid grid-cols-3 gap-2">
-          {['Week 1', 'Week 4', 'Now'].map((l) => (
-            <button key={l} onClick={() => toast('Photo upload is mocked in this prototype')} className="aspect-[3/4] rounded-xl border border-dashed border-zinc-700 bg-card2 grid place-items-center text-mute cursor-pointer hover:border-accent">
-              <div className="text-center">
-                <Icon name="camera" className="mx-auto" />
-                <div className="text-[10px] mt-1">{l}</div>
-              </div>
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        {s.progressPhotos.map((p) => (
+          <div key={p.id} className="relative aspect-[3/4] rounded-xl overflow-hidden bg-card2 group">
+            <img src={p.img} alt={`Progress ${p.date}`} className="h-full w-full object-cover" />
+            <span className="absolute bottom-1 left-1 text-[10px] font-bold bg-black/60 rounded px-1.5 py-0.5">{fmtDate(p.date)}</span>
+            <button onClick={() => set((x) => ({ ...x, progressPhotos: x.progressPhotos.filter((y) => y.id !== p.id) }))} className="absolute top-1 right-1 h-6 w-6 rounded-full bg-black/60 grid place-items-center cursor-pointer" aria-label="Delete photo">
+              <Icon name="x" size={12} stroke={3} />
             </button>
-          ))}
-        </div>
-        <div className="text-[11px] text-mute mt-2">{photoPrivate ? '🔒 Only you can see these.' : '👀 Friends can see these.'}</div>
-      </Card>
-    </div>
+          </div>
+        ))}
+        <button onClick={add} className="aspect-[3/4] rounded-xl border border-dashed border-zinc-700 bg-card2 grid place-items-center text-mute cursor-pointer hover:border-accent hover:text-accent">
+          <div className="text-center"><Icon name="camera" className="mx-auto" /><div className="text-[11px] mt-1 font-semibold">Add photo</div></div>
+        </button>
+      </div>
+      <div className="text-[11px] text-mute mt-2">Photos stay on this device.</div>
+    </Card>
   )
 }

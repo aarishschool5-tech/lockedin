@@ -21,6 +21,9 @@ const P: Record<string, string> = {
   trophy: 'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3',
   scale: 'M12 3v18M5 21h14M6 7l-3 6a3 3 0 0 0 6 0zM18 7l-3 6a3 3 0 0 0 6 0zM6 7h12',
   camera: 'M3 7h4l2-3h6l2 3h4v13H3zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
+  calendar: 'M4 5h16v16H4zM4 10h16M9 3v4M15 3v4',
+  image: 'M4 4h16v16H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01',
+  send: 'M22 2 11 13M22 2l-7 20-4-9-9-4z',
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
 }
 

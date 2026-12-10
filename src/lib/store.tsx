@@ -9,7 +9,17 @@ function load(): State {
     const raw = localStorage.getItem(KEY)
     if (raw) {
       const s = JSON.parse(raw) as State
-      if (s.version === 1) return s
+      if (s.version === 2) return s
+      if (s.version === 1) {
+        // v1 -> v2: new fields get defaults, everything logged is kept
+        return {
+          ...s,
+          version: 2,
+          manualPRs: [],
+          progressPhotos: [],
+          settings: { ...s.settings, featuredLifts: ['bench', 'squat', 'deadlift'], notifications: true },
+        }
+      }
     }
   } catch {
     /* ignore */
