@@ -1,7 +1,7 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import { Nav, useSlidingPill, type Tab, type Overlay } from './components/ui'
 import { Icon } from './components/Icon'
-import { useStore } from './lib/store'
+import { useStore, ONBOARD_BODY_KEY } from './lib/store'
 import Home from './screens/Home'
 import Train from './screens/Train'
 import Progress from './screens/Progress'
@@ -41,7 +41,7 @@ function OverlayView({ o }: { o: Overlay }) {
   }
 }
 
-export default function App() {
+export default function App({ onExitDemo }: { onExitDemo?: () => void } = {}) {
   const { s, toastMsg } = useStore()
   const [tab, setTabState] = useState<Tab>('home')
   const [sub, setSub] = useState<string | undefined>()
@@ -54,9 +54,16 @@ export default function App() {
   const push = useCallback((o: Overlay) => setStack((st) => [...st, o]), [])
   const pop = useCallback(() => setStack((st) => st.slice(0, -1)), [])
   const workoutOpen = stack.some((o) => o.kind === 'workout')
+  // first sign-in: step 2 of set-up is body & goal
+  useEffect(() => {
+    if (localStorage.getItem(ONBOARD_BODY_KEY)) {
+      localStorage.removeItem(ONBOARD_BODY_KEY)
+      push({ kind: 'bodyGoal' })
+    }
+  }, [push])
 
   return (
-    <Nav.Provider value={{ tab, setTab, sub, stack, push, pop }}>
+    <Nav.Provider value={{ tab, setTab, sub, stack, push, pop, onExitDemo }}>
       <div className="h-full w-full flex items-center justify-center sm:py-6">
         <div id="phone" className="relative h-full sm:h-[min(860px,100%)] w-full sm:w-[400px] bg-ink sm:rounded-[2.6rem] sm:border sm:border-zinc-800 sm:shadow-[0_30px_120px_-20px_rgba(77,163,255,.15)] overflow-hidden flex flex-col">
           <div className="aurora" aria-hidden />

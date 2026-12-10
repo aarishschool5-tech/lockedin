@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '../lib/store'
+import { createGroup, joinGroup, leaveGroup } from '../lib/cloud'
 import { useNav, Card, Btn, ScreenHeader, Label, Avatar, Chips, Sheet, Input, Segmented } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { computeScore, weeklyScores, dotsScore, consistencyPct, improvementPct, missedThisWeek, userWorkouts, workoutVolume, detectPRs, exName, streak, prBoard, weightOn, scoreChange } from '../lib/score'
@@ -29,9 +30,9 @@ function boardValue(s: State, id: string, b: Board) {
 const fmtBoard = (v: number, b: Board) => (b === 'improved' ? `${v >= 0 ? '+' : ''}${v.toFixed(1)}%` : b === 'consistent' ? `${Math.round(v)}%` : b === 'all' ? v.toFixed(1) : String(Math.round(v)))
 
 export default function Squad() {
-  const { s, set, toast } = useStore()
+  const { s, set, toast, mode: acct, refresh } = useStore()
   const nav = useNav()
-  const [gid, setGid] = useState(s.groups[0]?.id)
+  const [gid, setGid] = useState<string | undefined>(s.groups[0]?.id)
   const [board, setBoard] = useState<Board>('week')
   const [sheet, setSheet] = useState<'create' | 'join' | null>(null)
   const g = s.groups.find((x) => x.id === gid) ?? s.groups[0]
@@ -48,6 +49,31 @@ export default function Squad() {
       <div className="px-5 pt-5 space-y-5">
         <Chips options={[...s.groups.map((x) => ({ v: x.id, label: `${x.emoji} ${x.name}` })), { v: '__join', label: '+ Join with code' }]} value={g?.id ?? ''} onChange={(v) => (v === '__join' ? setSheet('join') : setGid(v))} />
 
+        {!g && (
+          <Card className="text-center">
+            <div className="font-bold">No squad yet</div>
+            <div className="text-sm text-mute mt-1">Make one for your gym crew or roommates, or join with an invite code.</div>
+            <div className="mt-3 flex gap-2 justify-center">
+              <Btn onClick={() => setSheet('create')}>Create squad</Btn>
+              <Btn variant="dark" onClick={() => setSheet('join')}>Join with code</Btn>
+            </div>
+          </Card>
+        )}
+        {g?.code && (
+          <div className="rounded-2xl surface px-4 py-3 flex items-center gap-3">
+            <div className="flex-1">
+              <div className="text-xs text-mute">Invite code</div>
+              <div className="text-xl font-black tracking-[.25em] num">{g.code}</div>
+            </div>
+            <Btn size="sm" variant="dark" onClick={async () => {
+              const text = `Join my LockedIn squad "${g.name}" with code ${g.code}\n${window.location.origin + window.location.pathname}`
+              try { if (navigator.share) await navigator.share({ title: 'LockedIn squad', text }); else { await navigator.clipboard.writeText(text); toast('Invite copied') } } catch { /* cancelled */ }
+            }}>Share</Btn>
+            {acct.kind === 'account' && (
+              <Btn size="sm" variant="ghost" onClick={async () => { await leaveGroup(acct.uid, g.id).catch(() => toast('Could not leave')); await refresh(); setGid(undefined) }}>Leave</Btn>
+            )}
+          </div>
+        )}
         {g && (
           <>
             {/* podium */}
@@ -116,19 +142,43 @@ export default function Squad() {
 }
 
 function GroupSheet({ mode, onClose, onCreated }: { mode: 'create' | 'join' | null; onClose: () => void; onCreated: (id: string) => void }) {
-  const { s, set, toast } = useStore()
+  const { s, set, toast, mode: acct, refresh } = useStore()
+  const cloud = acct.kind === 'account'
+  const [busy, setBusy] = useState(false)
   const [name, setName] = useState('')
   const [emoji, setEmoji] = useState('🔥')
   const [members, setMembers] = useState<string[]>([])
   const [code, setCode] = useState('')
-  const create = () => {
+  const create = async () => {
+    if (cloud) {
+      setBusy(true)
+      try {
+        const g = await createGroup(acct.uid, name.trim(), emoji)
+        toast(`${emoji} ${name} created. Invite code: ${g.code}`)
+        setName(''); setMembers([])
+        await refresh()
+        onCreated(g.id)
+      } catch { toast('Could not create the squad') } finally { setBusy(false) }
+      return
+    }
     const id = 'g_' + uid()
     set((x) => ({ ...x, groups: [...x.groups, { id, name: name.trim(), emoji, memberIds: [x.meId, ...members] }] }))
     toast(`${emoji} ${name} created`)
     setName(''); setMembers([])
     onCreated(id)
   }
-  const join = () => {
+  const join = async () => {
+    if (cloud) {
+      setBusy(true)
+      try {
+        const gid = await joinGroup(code)
+        toast('Joined the squad')
+        setCode('')
+        await refresh()
+        onCreated(gid)
+      } catch (e) { toast(/No squad/.test((e as Error).message) ? 'No squad with that code' : 'Could not join') } finally { setBusy(false) }
+      return
+    }
     const id = 'g_' + uid()
     const pool = s.friendIds.filter(() => Math.random() > 0.35)
     set((x) => ({ ...x, groups: [...x.groups, { id, name: `Crew ${code.toUpperCase()}`, emoji: '⚡', memberIds: [x.meId, ...(pool.length ? pool : x.friendIds.slice(0, 2))] }] }))
@@ -140,9 +190,9 @@ function GroupSheet({ mode, onClose, onCreated }: { mode: 'create' | 'join' | nu
     <Sheet open={!!mode} onClose={onClose} title={mode === 'join' ? 'Join a group' : 'Create a group'}>
       {mode === 'join' ? (
         <div className="space-y-3 pt-2">
-          <div className="text-sm text-mute">Enter an invite code from a friend (any code works in the demo).</div>
+          <div className="text-sm text-mute">{cloud ? 'Enter the 6-character invite code a squad member shared with you.' : 'Enter an invite code from a friend (any code works in the demo).'}</div>
           <Input placeholder="e.g. IRON42" value={code} onChange={(e) => setCode(e.target.value)} className="!text-lg uppercase tracking-widest text-center font-black" />
-          <Btn className="w-full" disabled={code.length < 3} onClick={join}>Join</Btn>
+          <Btn className="w-full" disabled={code.length < (cloud ? 6 : 3) || busy} onClick={() => void join()}>{busy ? 'Joining…' : 'Join'}</Btn>
         </div>
       ) : (
         <div className="space-y-4 pt-2">
@@ -152,6 +202,9 @@ function GroupSheet({ mode, onClose, onCreated }: { mode: 'create' | 'join' | nu
             </select>
             <Input placeholder="Group name (e.g. 6AM Club)" value={name} onChange={(e) => setName(e.target.value)} />
           </div>
+          {cloud ? (
+            <div className="text-sm text-mute">You'll get an invite code to share. Anyone with it can join.</div>
+          ) : (
           <div>
             <Label>Add friends</Label>
             <div className="space-y-1.5">
@@ -168,7 +221,8 @@ function GroupSheet({ mode, onClose, onCreated }: { mode: 'create' | 'join' | nu
               })}
             </div>
           </div>
-          <Btn className="w-full" disabled={!name.trim()} onClick={create}>Create group</Btn>
+          )}
+          <Btn className="w-full" disabled={!name.trim() || busy} onClick={() => void create()}>{busy ? 'Creating…' : 'Create group'}</Btn>
         </div>
       )}
     </Sheet>

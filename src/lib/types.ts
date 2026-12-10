@@ -140,6 +140,8 @@ export interface Group {
   name: string
   emoji: string
   memberIds: string[]
+  code?: string // invite code (accounts)
+  owner?: string
 }
 
 export interface Measurement {

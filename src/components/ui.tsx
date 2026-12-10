@@ -32,6 +32,7 @@ interface NavCtx {
   stack: Overlay[]
   push: (o: Overlay) => void
   pop: () => void
+  onExitDemo?: () => void
 }
 export const Nav = createContext<NavCtx | null>(null)
 export const useNav = () => useContext(Nav)!

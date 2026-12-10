@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useStore } from '../lib/store'
 import { useNav, Card, Btn, ScreenHeader, Label, Avatar, Input, Sheet } from '../components/ui'
 import { Icon } from '../components/Icon'
@@ -8,6 +8,7 @@ import { weightOn, targetsFor, computeScore } from '../lib/score'
 import { roundW, fromDisp } from '../lib/util'
 import { pickImage, readImage } from '../lib/image'
 import type { Person } from '../lib/types'
+import { acceptRequest, listRequests, removeFriendship, searchUsers, sendRequest, type FriendRequest } from '../lib/cloud'
 
 export default function Profile() {
   const { s, set, toast } = useStore()
@@ -62,7 +63,15 @@ export default function Profile() {
             <Label>Friends ({s.friendIds.length})</Label>
             <button className="text-xs text-accent font-bold -mt-2 cursor-pointer" onClick={() => setAddOpen(true)}>+ Add friend</button>
           </div>
-          <div className="rounded-3xl surface overflow-hidden divide-y divide-white/[.06]">
+          <Requests />
+          {s.friendIds.length === 0 && (
+            <Card className="text-center">
+              <div className="font-bold">No friends yet</div>
+              <div className="text-sm text-mute mt-1">Add friends by username to battle them and see their progress.</div>
+              <Btn className="mt-3" onClick={() => setAddOpen(true)}>Find friends</Btn>
+            </Card>
+          )}
+          <div className={`rounded-3xl surface overflow-hidden divide-y divide-white/[.06] ${s.friendIds.length ? '' : 'hidden'}`}>
             {s.friendIds.map((id) => {
               const p = s.people[id]
               return (
@@ -161,7 +170,103 @@ export function TargetDashboard() {
   )
 }
 
+/** Incoming and outgoing friend requests (accounts only) */
+function Requests() {
+  const { s, mode, refresh, toast } = useStore()
+  const [reqs, setReqs] = useState<FriendRequest[]>([])
+  const load = () => {
+    if (mode.kind === 'account') void listRequests(mode.uid).then(setReqs).catch(() => {})
+  }
+  useEffect(load, [mode, s.friendIds.length])
+  if (mode.kind !== 'account' || !reqs.length) return null
+  const incoming = reqs.filter((r) => !r.outgoing)
+  const outgoing = reqs.filter((r) => r.outgoing)
+  return (
+    <div className="mb-3 space-y-2">
+      {incoming.map((r) => (
+        <div key={r.id} className="rounded-3xl surface p-3 flex items-center gap-3 border-accent/30">
+          <Avatar p={r.person} size={38} />
+          <div className="flex-1 min-w-0">
+            <div className="font-bold text-sm truncate">{r.person.name}</div>
+            <div className="text-xs text-mute">{r.person.handle} wants to be friends</div>
+          </div>
+          <Btn size="sm" onClick={async () => { await acceptRequest(mode.uid, r.id).catch(() => toast('Could not accept')); toast(`You and ${r.person.name} are friends`); load(); await refresh() }}>Accept</Btn>
+          <button aria-label="Decline" className="h-9 w-9 grid place-items-center text-zinc-500 hover:text-white cursor-pointer" onClick={async () => { await removeFriendship(mode.uid, r.id).catch(() => {}); load() }}><Icon name="x" size={16} /></button>
+        </div>
+      ))}
+      {outgoing.length > 0 && (
+        <div className="text-xs text-mute px-1">Waiting on: {outgoing.map((r) => r.person.handle).join(', ')}</div>
+      )}
+    </div>
+  )
+}
+
 function AddFriend({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { mode } = useStore()
+  return mode.kind === 'account' ? <AddFriendCloud open={open} onClose={onClose} uid={mode.uid} /> : <AddFriendDemo open={open} onClose={onClose} />
+}
+
+function AddFriendCloud({ open, onClose, uid }: { open: boolean; onClose: () => void; uid: string }) {
+  const { s, toast, refresh } = useStore()
+  const [q, setQ] = useState('')
+  const [res, setRes] = useState<Person[]>([])
+  const [busy, setBusy] = useState(false)
+  const [sent, setSent] = useState<string[]>([])
+  const me = s.people[s.meId]
+  useEffect(() => {
+    if (q.trim().length < 2) return setRes([])
+    setBusy(true)
+    const t = setTimeout(() => void searchUsers(q, uid).then(setRes).catch(() => setRes([])).finally(() => setBusy(false)), 300)
+    return () => clearTimeout(t)
+  }, [q, uid])
+  const share = async () => {
+    const text = `Add me on LockedIn: ${me.handle}\n${window.location.origin + window.location.pathname}`
+    try {
+      if (navigator.share) await navigator.share({ title: 'LockedIn', text })
+      else { await navigator.clipboard.writeText(text); toast('Invite copied') }
+    } catch { /* cancelled */ }
+  }
+  return (
+    <Sheet open={open} onClose={onClose} title="Add friend">
+      <div className="space-y-3 pt-1">
+        <Input placeholder="Search by @username or name" autoCapitalize="none" value={q} onChange={(e) => setQ(e.target.value)} />
+        <div className="rounded-xl bg-card2 border border-line p-3 flex items-center gap-3">
+          <Icon name="copy" className="text-accent" />
+          <div className="flex-1 text-xs"><div className="font-bold">Your username</div><div className="text-mute">{me.handle}</div></div>
+          <Btn size="sm" variant="dark" onClick={() => void share()}>Share</Btn>
+        </div>
+        {q.trim().length >= 2 && !busy && !res.length && <div className="text-sm text-mute text-center py-4">No one found. Check the spelling, or share your username.</div>}
+        {res.map((p) => {
+          const already = s.friendIds.includes(p.id)
+          const pending = sent.includes(p.id)
+          return (
+            <div key={p.id} className="flex items-center gap-3">
+              <Avatar p={p} size={40} />
+              <div className="flex-1 min-w-0"><div className="font-bold text-sm truncate">{p.name}</div><div className="text-[11px] text-mute">{p.handle}</div></div>
+              <Btn
+                size="sm"
+                variant={already || pending ? 'ghost' : 'primary'}
+                disabled={already || pending}
+                onClick={async () => {
+                  try {
+                    const r = await sendRequest(uid, p.id)
+                    setSent((x) => [...x, p.id])
+                    if (r === 'accepted') { toast(`You and ${p.name} are friends`); await refresh() }
+                    else toast(`Request sent to ${p.name}`)
+                  } catch { toast('Could not send request') }
+                }}
+              >
+                {already ? 'Friends' : pending ? 'Sent' : 'Add'}
+              </Btn>
+            </div>
+          )
+        })}
+      </div>
+    </Sheet>
+  )
+}
+
+function AddFriendDemo({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { s, set, toast } = useStore()
   const [q, setQ] = useState('')
   const [sent, setSent] = useState<string[]>([])

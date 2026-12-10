@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { useStore } from '../lib/store'
+import { deleteAccount, sb } from '../lib/cloud'
+import { newVersionAvailable, reloadApp } from '../lib/updates'
 import { useNav, ScreenHeader, Toggle, Segmented, Btn, Input } from '../components/ui'
 import { Icon } from '../components/Icon'
 
@@ -26,9 +28,12 @@ function Row({ label, sub, right, onClick, danger }: { label: string; sub?: stri
 }
 
 export default function Settings() {
-  const { s, set, reset, toast } = useStore()
+  const { s, set, reset, toast, mode, syncing } = useStore()
   const nav = useNav()
   const [confirmReset, setConfirmReset] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [delText, setDelText] = useState('')
+  const [upd8, setUpd8] = useState<string | null>(null)
   const [key, setKey] = useState(s.settings.usdaKey ?? '')
   const st = s.settings
   const upd = (patch: Partial<typeof st>) => set((x) => ({ ...x, settings: { ...x.settings, ...patch } }))
@@ -47,6 +52,18 @@ export default function Settings() {
     <div className="pb-12">
       <ScreenHeader title="Settings" onBack={nav.pop} />
       <div className="px-5 pt-5 space-y-6 stagger">
+        {mode.kind === 'account' ? (
+          <Section title="Signed in">
+            <Row label={mode.email ?? s.people[s.meId].handle} sub={syncing ? 'Saving…' : 'All changes saved to your account'} />
+            <Row label="Sign out" onClick={() => void sb().auth.signOut()} />
+          </Section>
+        ) : nav.onExitDemo ? (
+          <Section title="Demo mode">
+            <div className="px-4 py-3 text-sm text-mute">You're exploring with made-up friends. Create an account to battle real people.</div>
+            <Row label="Create account or log in" onClick={nav.onExitDemo} />
+          </Section>
+        ) : null}
+
         <Section title="Account">
           <Row label="Profile" sub="Photo, name, friends" onClick={() => nav.push({ kind: 'profile' })} />
           <Row label="Body & goal" sub="Height, weight, goal, activity level" onClick={() => nav.push({ kind: 'bodyGoal' })} />
@@ -79,7 +96,20 @@ export default function Settings() {
 
         <Section title="Your data">
           <Row label="Export my data" sub="Download everything as a JSON file" onClick={exportData} />
-          {confirmReset ? (
+          {mode.kind === 'account' ? (
+            confirmDelete ? (
+              <div className="px-4 py-3 space-y-2">
+                <div className="text-sm text-bad">This permanently deletes your account, workouts, meals, battles and squads. It can't be undone. Type DELETE to confirm.</div>
+                <Input value={delText} onChange={(e) => setDelText(e.target.value)} placeholder="DELETE" />
+                <div className="flex gap-2">
+                  <Btn variant="ghost" className="flex-1" onClick={() => { setConfirmDelete(false); setDelText('') }}>Cancel</Btn>
+                  <Btn variant="danger" className="flex-1" disabled={delText !== 'DELETE'} onClick={() => void deleteAccount().catch(() => toast('Could not delete. Try again.'))}>Delete forever</Btn>
+                </div>
+              </div>
+            ) : (
+              <Row label="Delete account" sub="Permanently erase your account and data" danger onClick={() => setConfirmDelete(true)} />
+            )
+          ) : confirmReset ? (
             <div className="px-4 py-3 flex gap-2">
               <Btn variant="ghost" className="flex-1" onClick={() => setConfirmReset(false)}>Cancel</Btn>
               <Btn variant="danger" className="flex-1" onClick={() => { reset(); toast('Demo data restored'); nav.setTab('home') }}>Erase & reseed</Btn>
@@ -96,7 +126,14 @@ export default function Settings() {
           <Row label="Data sources & licenses" onClick={() => nav.push({ kind: 'legal', doc: 'data' })} />
         </Section>
 
-        <div className="text-center text-xs text-mute">LockedIn · prototype v0.2</div>
+        <Section title="App">
+          <Row label="Check for updates" sub={upd8 ?? 'The app also updates itself when you open it'} onClick={async () => {
+            setUpd8('Checking…')
+            if (await newVersionAvailable()) { setUpd8('Updating…'); reloadApp() } else setUpd8("You're on the latest version")
+          }} />
+        </Section>
+
+        <div className="text-center text-xs text-mute">LockedIn · v0.3</div>
       </div>
     </div>
   )

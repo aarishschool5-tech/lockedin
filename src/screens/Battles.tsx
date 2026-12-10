@@ -2,10 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../lib/store'
 import { useNav, Card, Btn, ScreenHeader, Label, Avatar, Confetti, Segmented, Chips, chartTooltip } from '../components/ui'
 import { globalBoard, type GlobalMetric, type GlobalPlayer } from '../lib/global'
+import { globalTop, sendRequest } from '../lib/cloud'
 import { ArenaIntro, VsIntro } from '../components/BattleFX'
 import { Icon } from '../components/Icon'
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts'
-import { record, BATTLE_META, battleActive, battleEnd, battleResult, battleScore, battleSeries, daysLeft, exName, sharedLifts } from '../lib/score'
+import { computeScore, scoreChange, dotsScore, streak, record, BATTLE_META, battleActive, battleEnd, battleResult, battleScore, battleSeries, daysLeft, exName, sharedLifts } from '../lib/score'
 import { battleStatus } from '../lib/actions'
 import { TRASH_TALK, MAIN_LIFTS } from '../lib/data'
 import { pickImage, readImage } from '../lib/image'
@@ -68,21 +69,50 @@ const METRICS: { v: GlobalMetric; label: string; unit: string; blurb: string }[]
 const metricVal = (p: GlobalPlayer, m: GlobalMetric) => (m === 'score' ? p.score : m === 'strength' ? p.dots : p.wins)
 
 function GlobalLeaderboard() {
-  const { s, toast } = useStore()
+  const { s, toast, mode } = useStore()
   const nav = useNav()
+  const cloud = mode.kind === 'account'
   const [metric, setMetric] = useState<GlobalMetric>('score')
   const [shown, setShown] = useState(25)
-  const board = useMemo(() => globalBoard(s, metric), [s, metric])
+  const [cloudData, setCloudData] = useState<{ board: GlobalPlayer[]; rank: number; total: number } | null>(null)
+  useEffect(() => {
+    if (!cloud) return
+    let alive = true
+    setCloudData(null)
+    globalTop(metric)
+      .then((d) => alive && setCloudData({
+        rank: d.rank,
+        total: d.total,
+        board: d.rows.map((r) => ({
+          id: r.person.id, name: r.person.id === s.meId ? 'You' : r.person.name, handle: r.person.handle, avatar: r.person.avatar, color: r.person.color, photo: r.person.photo,
+          country: '', score: r.score, change: r.change, dots: r.dots, wins: r.wins, losses: r.losses, streak: r.streak,
+          isMe: r.person.id === s.meId, isFriend: s.friendIds.includes(r.person.id),
+        })),
+      }))
+      .catch(() => alive && setCloudData({ board: [], rank: 0, total: 0 }))
+    return () => { alive = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cloud, metric])
+  const demoBoard = useMemo(() => (cloud ? [] : globalBoard(s, metric)), [s, metric, cloud])
+  const board = cloud ? cloudData?.board ?? [] : demoBoard
   const meIdx = board.findIndex((p) => p.isMe)
-  const me = board[meIdx]
-  const total = board.length
-  const topPct = Math.max(1, Math.ceil(((meIdx + 1) / total) * 100))
+  const rec = record(s, s.meId)
+  const me: GlobalPlayer = meIdx >= 0 ? board[meIdx] : {
+    id: s.meId, name: 'You', handle: s.people[s.meId].handle, avatar: s.people[s.meId].avatar, color: s.people[s.meId].color, photo: s.people[s.meId].photo,
+    country: '', score: computeScore(s, s.meId).total, change: scoreChange(s, s.meId), dots: Math.round(dotsScore(s, s.meId)), wins: rec.W, losses: rec.L, streak: streak(s, s.meId), isMe: true,
+  }
+  const myRank = cloud ? cloudData?.rank || meIdx + 1 || 1 : meIdx + 1
+  const total = cloud ? Math.max(cloudData?.total ?? 0, board.length, 1) : board.length
+  const topPct = Math.max(1, Math.ceil((myRank / total) * 100))
   const meta = METRICS.find((m) => m.v === metric)!
   const meRef = useRef<HTMLDivElement>(null)
-  const nearMe = meIdx >= shown ? board.slice(Math.max(shown, meIdx - 2), meIdx + 3) : []
+  const nearMe: { p: GlobalPlayer; i: number }[] = cloud
+    ? meIdx < 0 && cloudData ? [{ p: me, i: myRank - 1 }] : []
+    : meIdx >= shown ? board.slice(Math.max(shown, meIdx - 2), meIdx + 3).map((p) => ({ p, i: board.indexOf(p) })) : []
   const open = (p: GlobalPlayer) => {
     if (p.isMe) nav.push({ kind: 'scoreInfo' })
     else if (p.isFriend) nav.push({ kind: 'person', id: p.id })
+    else if (mode.kind === 'account') void sendRequest(mode.uid, p.id).then(() => toast(`Friend request sent to ${p.handle}`)).catch(() => toast('Could not send request'))
     else toast(`Friend request sent to ${p.handle}`)
   }
   const row = (p: GlobalPlayer, i: number) => (
@@ -130,7 +160,7 @@ function GlobalLeaderboard() {
           <span className="text-xs text-sky/70 num">{total.toLocaleString()} players</span>
         </div>
         <div className="flex items-end gap-3 mt-2">
-          <div className="text-[64px] leading-[.85] font-black italic num text-gradient">#{(meIdx + 1).toLocaleString()}</div>
+          <div className="text-[64px] leading-[.85] font-black italic num text-gradient">#{myRank.toLocaleString()}</div>
           <div className="pb-1.5">
             <div className="inline-flex rounded-full bg-accent/20 text-sky px-2.5 py-1 text-xs font-bold">Top {topPct}%</div>
           </div>
@@ -140,7 +170,7 @@ function GlobalLeaderboard() {
           </div>
         </div>
         <div className="text-xs text-sky/70 mt-3">{meta.blurb}.</div>
-        {meIdx >= 3 && (
+        {myRank > 3 && (
           <button
             onClick={() => { if (meIdx < shown) meRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); else setTimeout(() => meRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50) }}
             className="mt-3 text-xs font-bold text-accent cursor-pointer"
@@ -166,7 +196,7 @@ function GlobalLeaderboard() {
       {/* the list */}
       <div className="rounded-3xl surface overflow-hidden divide-y divide-white/[.06]">
         {board.slice(3, shown).map((p, i) => row(p, i + 3))}
-        {shown < total && (
+        {shown < board.length && (
           <button onClick={() => setShown((n) => n + 25)} className="w-full py-3 text-sm font-bold text-accent hover:bg-white/[.04] cursor-pointer">
             Show more
           </button>
@@ -177,12 +207,13 @@ function GlobalLeaderboard() {
         <div>
           <Label>Around you</Label>
           <div className="rounded-3xl surface overflow-hidden divide-y divide-white/[.06]">
-            {nearMe.map((p) => row(p, board.indexOf(p)))}
+            {nearMe.map(({ p, i }) => row(p, i))}
           </div>
         </div>
       )}
 
-      <p className="text-[11px] text-zinc-500 text-center pb-2">Demo: other players are simulated until accounts are added. Tap a player to add them.</p>
+      {cloud && !cloudData && <Card className="text-center text-sm text-mute">Loading the leaderboard…</Card>}
+      <p className="text-[11px] text-zinc-500 text-center pb-2">{cloud ? 'Everyone on LockedIn. Tap a player to add them as a friend.' : 'Demo: other players are simulated. Create an account to compete for real.'}</p>
     </div>
   )
 }
@@ -223,7 +254,7 @@ function BattleRow({ b }: { b: Battle }) {
 }
 
 export function BattleDetail({ id }: { id: string }) {
-  const { s, set } = useStore()
+  const { mode: acct, s, set } = useStore()
   const nav = useNav()
   const b = s.battles.find((x) => x.id === id)
   const feedRef = useRef<HTMLDivElement>(null)
@@ -259,7 +290,7 @@ export function BattleDetail({ id }: { id: string }) {
   }
   const send = (text: string, img?: string) => {
     set((x) => ({ ...x, battles: x.battles.map((y) => (y.id === id ? { ...y, messages: [...y.messages, { id: uid(), userId: me, text, img, ts: Date.now() }] } : y)) }))
-    if (!live) return
+    if (!live || acct.kind === 'account') return
     setTyping(true)
     setTimeout(() => {
       const pool = img && !text ? ['Okay that\'s actually clean 👀', 'Form check passed. Barely.', 'Lighting doing a lot of work there'] : TRASH_TALK
@@ -408,7 +439,7 @@ export function BattleDetail({ id }: { id: string }) {
 }
 
 export function NewBattle({ opponentId }: { opponentId?: string }) {
-  const { s, set, toast } = useStore()
+  const { s, set, toast, mode } = useStore()
   const nav = useNav()
   const [opp, setOpp] = useState<string | undefined>(opponentId)
   const [type, setType] = useState<BattleType>('lockedin')
@@ -422,7 +453,7 @@ export function NewBattle({ opponentId }: { opponentId?: string }) {
     const b: Battle = {
       id: 'b_' + uid(), type, a: s.meId, b: opp, startDate: todayStr(), weeks: Number(weeks),
       ...(type === 'liftoff' ? { liftId: lift, liftMetric: metric } : {}),
-      messages: [{ id: uid(), userId: opp, text: 'Challenge accepted. 😤', ts: Date.now() }],
+      messages: mode.kind === 'account' ? [] : [{ id: uid(), userId: opp, text: 'Challenge accepted. 😤', ts: Date.now() }],
     }
     set((x) => ({ ...x, battles: [b, ...x.battles] }))
     setStarting(b)
@@ -430,7 +461,7 @@ export function NewBattle({ opponentId }: { opponentId?: string }) {
   const [starting, setStarting] = useState<Battle | null>(null)
   const afterVs = () => {
     if (!starting) return
-    toast(`${s.people[starting.b].name} accepted the challenge`)
+    toast(mode.kind === 'account' ? `Battle on. ${s.people[starting.b].name} can see it now` : `${s.people[starting.b].name} accepted the challenge`)
     nav.pop()
     nav.push({ kind: 'battle', id: starting.id })
   }
@@ -450,6 +481,13 @@ export function NewBattle({ opponentId }: { opponentId?: string }) {
       <div className="px-4 pt-4 space-y-5">
         <div>
           <Label>Opponent</Label>
+          {s.friendIds.length === 0 && (
+            <Card className="text-center">
+              <div className="font-bold">Add a friend first</div>
+              <div className="text-sm text-mute mt-1">You can battle anyone on your friends list.</div>
+              <Btn className="mt-3" onClick={() => { nav.pop(); nav.push({ kind: 'profile' }) }}>Find friends</Btn>
+            </Card>
+          )}
           <div className="grid grid-cols-5 gap-2">
             {s.friendIds.map((id) => {
               const p = s.people[id]

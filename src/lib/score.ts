@@ -158,7 +158,8 @@ export function streak(s: State, id: string, date = todayStr()) {
     let n = 0
     let d = date
     const today = todayStr()
-    const first = userWorkouts(s, id)[0]?.date ?? date
+    const first = userWorkouts(s, id)[0]?.date
+    if (!first) return 0 // nothing logged yet
     for (let i = 0; i < 400; i++) {
       if (d < first) break
       const sched = isScheduled(s, id, d)
@@ -207,6 +208,10 @@ export function computeScore(s: State, id: string, end = todayStr()): ScoreBreak
     const today = todayStr()
     const isToday = end === today
     const start = addDays(end, -6)
+    // brand-new: no score until the first workout
+    if (!userWorkouts(s, id).some((w) => w.date <= end)) {
+      return { total: 0, consistency: 0, progress: 0, nutrition: 0, volume: 0, detail: { done: 0, scheduled: 0, streak: 0, liftPct: [], avgPct: 0, calDays: 0, calOf: 0, vol: 0, avgVol: 0 } }
+    }
 
     // Consistency — workouts completed vs scheduled in the 7-day window, plus streak
     let scheduled = 0
