@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react'
-import { Nav, type Tab, type Overlay } from './components/ui'
+import { Nav, useSlidingPill, type Tab, type Overlay } from './components/ui'
 import { Icon } from './components/Icon'
 import { useStore } from './lib/store'
 import Home from './screens/Home'
@@ -77,18 +77,7 @@ export default function App() {
             </button>
           )}
 
-          <nav className="relative z-10 border-t border-white/[.06] bg-[#05070c]/80 backdrop-blur-xl px-1.5 pt-1.5 pb-[max(env(safe-area-inset-bottom),8px)] grid grid-cols-6" aria-label="Main">
-            {TABS.map((t) => {
-              const on = tab === t.id
-              return (
-                <button key={t.id} onClick={() => setTab(t.id)} aria-current={on ? 'page' : undefined} className={`relative flex flex-col items-center gap-1 py-1.5 min-h-12 rounded-2xl transition duration-200 cursor-pointer ${on ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'}`}>
-                  {on && <span className="absolute top-0.5 h-8 w-12 rounded-full bg-accent/15 blur-[1px] animate-pop" aria-hidden />}
-                  <span className={`relative transition duration-200 ${on ? 'text-accent' : ''}`}><Icon name={t.icon} size={22} stroke={on ? 2.3 : 1.9} /></span>
-                  <span className="relative text-[11px] font-semibold">{t.label}</span>
-                </button>
-              )
-            })}
-          </nav>
+          <TabBar tab={tab} setTab={setTab} />
 
           {stack.map((o, i) => (
             <div key={i} className="absolute inset-0 z-40 bg-ink overflow-y-auto no-scrollbar animate-slideup" style={{ zIndex: 40 + i }}>
@@ -102,5 +91,31 @@ export default function App() {
         </div>
       </div>
     </Nav.Provider>
+  )
+}
+
+function TabBar({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
+  const { wrap, box } = useSlidingPill(tab)
+  return (
+    <nav className="relative z-10 border-t border-white/[.06] bg-[#05070c]/80 backdrop-blur-xl px-1.5 pt-1.5 pb-[max(env(safe-area-inset-bottom),8px)]" aria-label="Main">
+      <div ref={wrap} className="relative grid grid-cols-6">
+        {box && (
+          <span
+            aria-hidden
+            className="absolute rounded-2xl bg-gradient-to-b from-accent/25 to-accent/[.06] border border-accent/25 shadow-[0_6px_20px_-8px_rgba(77,163,255,.6)] transition-all duration-[450ms] ease-[cubic-bezier(.34,1.4,.5,1)]"
+            style={{ left: box.x + 4, width: box.w - 8, top: box.y, height: box.h }}
+          />
+        )}
+        {TABS.map((t) => {
+          const on = tab === t.id
+          return (
+            <button key={t.id} data-active={on} onClick={() => setTab(t.id)} aria-current={on ? 'page' : undefined} className={`relative z-10 flex flex-col items-center gap-1 py-1.5 min-h-12 rounded-2xl transition-colors duration-200 cursor-pointer ${on ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'}`}>
+              <span className={`transition-transform duration-300 ${on ? 'text-accent -translate-y-px scale-110' : ''}`}><Icon name={t.icon} size={22} stroke={on ? 2.3 : 1.9} /></span>
+              <span className="text-[11px] font-semibold">{t.label}</span>
+            </button>
+          )
+        })}
+      </div>
+    </nav>
   )
 }

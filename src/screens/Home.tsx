@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useStore } from '../lib/store'
-import { useNav, Card, Btn, Avatar, Ring, CountUp, Label } from '../components/ui'
+import { useNav, Card, Btn, Avatar, Ring, CountUp, Label, GlowBorder } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { computeScore, scoreChange, streak, kcalOn, targetsFor, battleActive, didWorkout, exName, daysLeft } from '../lib/score'
 import { battleStatus, startWorkout } from '../lib/actions'
@@ -56,6 +56,7 @@ export default function Home() {
         onKeyDown={(e) => e.key === 'Enter' && nav.push({ kind: 'scoreInfo' })}
         className="relative rounded-[28px] surface-hero p-5 overflow-hidden cursor-pointer active:scale-[.985] transition duration-150"
       >
+        <GlowBorder spread={55} width={1.5} speed={10} />
         <div className="flex items-center justify-between">
           <span className="text-xs font-semibold uppercase tracking-[.16em] text-sky/80">Locked-In Score</span>
           <span className="text-sky/70 flex items-center gap-1 text-xs">How it works <Icon name="right" size={12} /></span>
@@ -101,7 +102,7 @@ export default function Home() {
           </div>
         </Card>
         <Card onClick={() => nav.setTab('fuel')} className="flex items-center gap-3">
-          <Ring value={eaten} max={tgt.kcal} size={70} stroke={7} color="url(#ringGrad)">
+          <Ring value={eaten} max={tgt.kcal} size={78} stroke={6}>
             <span className="text-[11px] font-bold num">{Math.round((eaten / tgt.kcal) * 100)}%</span>
           </Ring>
           <div className="min-w-0">
@@ -162,7 +163,8 @@ function BattlesWidget() {
   }
 
   return (
-    <Card className="!p-0 overflow-hidden">
+    <Card className="!p-0 overflow-hidden relative">
+      <GlowBorder spread={40} width={1.2} speed={14} />
       <div className="flex items-center justify-between px-5 pt-5">
         <Label>Your battles</Label>
         <button className="text-xs text-accent font-bold -mt-2 cursor-pointer" onClick={() => nav.push({ kind: 'newBattle' })}>+ New</button>

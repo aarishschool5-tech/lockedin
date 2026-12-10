@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 /** Render into the phone frame so sheets cover the viewport, not the scroll content */
@@ -83,29 +83,90 @@ export function Avatar({ p, size = 40, ring = false, className = '' }: { p: Pick
   )
 }
 
-export function Ring({ value, max, size = 120, stroke = 12, color = 'url(#ringGrad)', track = 'rgba(255,255,255,.08)', children }: { value: number; max: number; size?: number; stroke?: number; color?: string; track?: string; children?: ReactNode }) {
-  const r = (size - stroke) / 2
+// Adapted from 21st.dev "Radial Progress" (PrequelUI Animate, MIT): gradient arc + tick marks, draws in on mount.
+export function Ring({ value, max, size = 120, stroke = 12, ticks = true, track = 'rgba(255,255,255,.08)', children }: { value: number; max: number; size?: number; stroke?: number; ticks?: boolean; color?: string; track?: string; children?: ReactNode }) {
+  const id = useId().replace(/[^a-zA-Z0-9]/g, '')
+  const tickPad = ticks ? 9 : 0
+  const r = (size - stroke) / 2 - tickPad
   const c = 2 * Math.PI * r
+  const ctr = size / 2
   const pct = Math.max(0, Math.min(1, max ? value / max : 0))
-  const over = max && value > max * 1.1
+  const over = !!max && value > max * 1.1
+  const [shown, setShown] = useState(0)
+  useEffect(() => {
+    const f = requestAnimationFrame(() => setShown(pct))
+    return () => cancelAnimationFrame(f)
+  }, [pct])
+  const n = size >= 100 ? 48 : 32
   return (
-    <div className="relative" style={{ width: size, height: size }}>
-      <svg width={size} height={size} className="-rotate-90">
+    <div className="relative" style={{ width: size, height: size }} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct * 100)}>
+      <svg width={size} height={size} className="-rotate-90" aria-hidden>
         <defs>
-          <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#b9e1ff" />
-            <stop offset="100%" stopColor="#3b8ef0" />
+          <linearGradient id={`rg${id}`} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor={over ? '#fca5a5' : '#c8e6ff'} />
+            <stop offset="100%" stopColor={over ? '#ef4444' : '#2f7fe6'} />
           </linearGradient>
+          <filter id={`gl${id}`} x="-20%" y="-20%" width="140%" height="140%">
+            <feGaussianBlur stdDeviation="3" />
+          </filter>
         </defs>
-        <circle cx={size / 2} cy={size / 2} r={r} stroke={track} strokeWidth={stroke} fill="none" />
-        <circle
-          cx={size / 2} cy={size / 2} r={r} stroke={over ? '#f87171' : color} strokeWidth={stroke} fill="none" strokeLinecap="round"
-          strokeDasharray={c} strokeDashoffset={c * (1 - pct)} style={{ transition: 'stroke-dashoffset .8s cubic-bezier(.2,.9,.3,1)' }}
-        />
+        <circle cx={ctr} cy={ctr} r={r} stroke={track} strokeWidth={stroke} fill="none" />
+        <circle cx={ctr} cy={ctr} r={r} stroke={`url(#rg${id})`} strokeWidth={stroke} fill="none" strokeLinecap="round" opacity={0.45} filter={`url(#gl${id})`}
+          strokeDasharray={c} strokeDashoffset={c * (1 - shown)} style={{ transition: 'stroke-dashoffset 1.2s cubic-bezier(.22,1,.36,1)' }} />
+        <circle cx={ctr} cy={ctr} r={r} stroke={`url(#rg${id})`} strokeWidth={stroke} fill="none" strokeLinecap="round"
+          strokeDasharray={c} strokeDashoffset={c * (1 - shown)} style={{ transition: 'stroke-dashoffset 1.2s cubic-bezier(.22,1,.36,1)' }} />
+        {ticks &&
+          Array.from({ length: n }, (_, i) => {
+            const major = i % 4 === 0
+            const on = i / n <= shown && shown > 0
+            const inner = r + stroke / 2 + 3
+            const outer = inner + (major ? 5 : 3)
+            return (
+              <line key={i} x1={ctr} y1={ctr - inner} x2={ctr} y2={ctr - outer} transform={`rotate(${(i / n) * 360} ${ctr} ${ctr})`}
+                stroke={over ? '#f87171' : '#8ccaff'} strokeOpacity={on ? 0.7 : 0.13} strokeWidth={major ? 1.5 : 1} strokeLinecap="round"
+                style={{ transition: `stroke-opacity .3s ${(i / n) * 0.9}s` }} />
+            )
+          })}
       </svg>
       <div className="absolute inset-0 grid place-items-center text-center">{children}</div>
     </div>
   )
+}
+
+// Adapted from 21st.dev "Glowing Effect" (Aceternity UI): a conic light that travels around a card's border.
+// On phones there is no hover, so it drifts on its own and jumps toward where you touch.
+export function GlowBorder({ spread = 50, width = 1.5, speed = 9 }: { spread?: number; width?: number; speed?: number }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const parent = el.parentElement!
+    const onDown = (e: PointerEvent) => {
+      const b = parent.getBoundingClientRect()
+      const a = (Math.atan2(e.clientY - (b.top + b.height / 2), e.clientX - (b.left + b.width / 2)) * 180) / Math.PI + 90
+      el.style.setProperty('--tap', `${a}deg`)
+      el.classList.remove('glow-tap'); void el.offsetWidth; el.classList.add('glow-tap')
+    }
+    parent.addEventListener('pointerdown', onDown, { passive: true })
+    return () => parent.removeEventListener('pointerdown', onDown)
+  }, [])
+  return <div ref={ref} aria-hidden className="glow-border" style={{ ['--spread' as string]: `${spread}deg`, ['--bw' as string]: `${width}px`, ['--speed' as string]: `${speed}s` }} />
+}
+
+// Sliding pill behind the active option (pattern from 21st.dev "Animated Tabs", Motion Primitives).
+export function useSlidingPill(active: string | number) {
+  const wrap = useRef<HTMLDivElement>(null)
+  const [box, setBox] = useState<{ x: number; w: number; y: number; h: number } | null>(null)
+  useLayoutEffect(() => {
+    const measure = () => {
+      const el = wrap.current?.querySelector<HTMLElement>('[data-active="true"]')
+      if (el) setBox({ x: el.offsetLeft, w: el.offsetWidth, y: el.offsetTop, h: el.offsetHeight })
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [active])
+  return { wrap, box }
 }
 
 export function Bar({ value, max, color = '#4da3ff', h = 8 }: { value: number; max: number; color?: string; h?: number }) {
@@ -118,14 +179,19 @@ export function Bar({ value, max, color = '#4da3ff', h = 8 }: { value: number; m
 }
 
 export function Segmented<T extends string>({ options, value, onChange, className = '' }: { options: { v: T; label: ReactNode }[]; value: T; onChange: (v: T) => void; className?: string }) {
+  const { wrap, box } = useSlidingPill(value)
   return (
-    <div className={`flex gap-1 rounded-2xl bg-white/[.04] p-1 border border-white/[.07] ${className}`}>
+    <div ref={wrap} className={`relative flex gap-1 rounded-2xl bg-white/[.04] p-1 border border-white/[.07] ${className}`}>
+      {box && (
+        <span aria-hidden className="absolute rounded-xl btn-primary transition-all duration-300 ease-[cubic-bezier(.22,1,.36,1)]" style={{ left: box.x, width: box.w, top: box.y, height: box.h }} />
+      )}
       {options.map((o) => (
         <button
           key={o.v}
+          data-active={value === o.v}
           onClick={() => onChange(o.v)}
           aria-pressed={value === o.v}
-          className={`flex-1 rounded-xl py-2 min-h-9 text-xs font-bold whitespace-nowrap px-2 transition duration-200 cursor-pointer ${value === o.v ? 'btn-primary' : 'text-zinc-400 hover:text-white'}`}
+          className={`relative z-10 flex-1 rounded-xl py-2 min-h-9 text-xs font-bold whitespace-nowrap px-2 transition-colors duration-200 cursor-pointer ${value === o.v ? 'text-[#04101f]' : 'text-zinc-400 hover:text-white'}`}
         >
           {o.label}
         </button>
