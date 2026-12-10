@@ -82,7 +82,65 @@ export const TEMPLATES: Record<string, DayPlan[]> = {
   'Full Body': [FULL_A, REST, FULL_B, REST, FULL_A, REST, REST],
 }
 
-const f = (id: string, name: string, serving: string, kcal: number, p: number, c: number, fat: number): Food => ({ id, name, serving, kcal, p, c, f: fat })
+// grams (and ml for foods measured by volume) in one serving, so foods can be logged in g, oz, cups, etc.
+const WEIGHTS: Record<string, [number, number?]> = {
+  egg: [100],
+  egg_white: [243, 240],
+  oats: [234, 240],
+  greek_yog: [245, 240],
+  banana: [118],
+  apple: [182],
+  blueberries: [148, 240],
+  pb: [32, 30],
+  toast: [64],
+  bagel: [105],
+  whey: [31],
+  milk: [244, 240],
+  almond_milk: [240, 240],
+  coffee: [240, 240],
+  chicken: [170],
+  chicken_thigh: [170],
+  beef: [170],
+  steak: [227],
+  salmon: [170],
+  tuna: [142],
+  turkey: [113],
+  shrimp: [170],
+  tofu: [200],
+  rice: [158, 240],
+  brown_rice: [195, 240],
+  pasta: [280, 480],
+  potato: [369],
+  sweet_potato: [130],
+  quinoa: [185, 240],
+  tortilla: [70],
+  broccoli: [91, 240],
+  salad: [150],
+  spinach: [60, 480],
+  avocado: [100],
+  olive_oil: [13.5, 15],
+  almonds: [28],
+  cheese: [28],
+  cottage: [226, 240],
+  pizza: [214],
+  burger: [199],
+  burrito: [350],
+  sushi: [220],
+  fries: [117],
+  protein_bar: [60],
+  rice_cakes: [18],
+  granola: [61, 120],
+  dark_choc: [28],
+  ice_cream: [132, 240],
+  beer: [356, 355],
+  soda: [368, 355],
+  orange_juice: [248, 240],
+  hummus: [62, 60],
+}
+const f = (id: string, name: string, serving: string, kcal: number, p: number, c: number, fat: number): Food => {
+  const [grams, ml] = WEIGHTS[id] ?? []
+  return { id, name, serving, kcal, p, c, f: fat, grams, ml }
+}
 
 export const FOODS: Food[] = [
   f('egg', 'Eggs', '2 large', 143, 13, 1, 10),

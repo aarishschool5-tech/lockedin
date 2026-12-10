@@ -157,36 +157,81 @@ function macroLine(f: { kcal: number; p: number; c: number; f: number }, k = 1) 
   return `${Math.round(f.kcal * k)} kcal · Protein ${Math.round(f.p * k)}g · Carbs ${Math.round(f.c * k)}g · Fat ${Math.round(f.f * k)}g`
 }
 
+// ---- amounts & units ----
+const MASS: Record<string, number> = { g: 1, oz: 28.3495, lb: 453.592, kg: 1000 }
+const VOL: Record<string, number> = { ml: 1, 'fl oz': 29.5735, cup: 240, tbsp: 14.787, tsp: 4.929 }
+const STEP: Record<string, number> = { serving: 0.5, g: 10, oz: 1, lb: 0.25, kg: 0.05, ml: 25, 'fl oz': 1, cup: 0.25, tbsp: 1, tsp: 1 }
+type Unit = 'serving' | keyof typeof MASS | keyof typeof VOL
+
+/** grams / ml in one serving: from the food itself, or read from its serving text (e.g. "150 g", "6 oz", "1 cup") */
+function sizeOf(f: Food): { g?: number; ml?: number } {
+  let g = f.grams, ml = f.ml
+  const m = f.serving.toLowerCase().match(/(\d+(?:\.\d+)?)\s*(g|grams?|oz|ounces?|lb|kg|ml|cups?|tbsp|tsp|fl oz)\b/)
+  if (m && !g && !ml) {
+    const n = parseFloat(m[1]), u = m[2]
+    if (/^g|gram/.test(u)) g = n
+    else if (/^oz|ounce/.test(u)) g = n * MASS.oz
+    else if (u === 'lb') g = n * MASS.lb
+    else if (u === 'kg') g = n * 1000
+    else if (u === 'ml') ml = n
+    else if (u.startsWith('cup')) ml = n * VOL.cup
+    else if (u === 'tbsp') ml = n * VOL.tbsp
+    else if (u === 'tsp') ml = n * VOL.tsp
+    else if (u === 'fl oz') ml = n * VOL['fl oz']
+  }
+  return { g, ml }
+}
+const tidy = (n: number) => (Math.abs(n) >= 10 ? Math.round(n) : Math.round(n * 100) / 100)
+const unitName = (u: Unit, n: number) => (u === 'serving' ? (n === 1 ? 'serving' : 'servings') : u === 'cup' && n !== 1 ? 'cups' : u)
+
 function FoodRow({ f, onAdd }: { f: Food; onAdd: (food: Food, mult: number, servingText: string) => void }) {
   const { s, set } = useStore()
-  const byWeight = !!f.grams
-  const [amt, setAmt] = useState<number | undefined>(byWeight ? f.grams : 1)
-  const mult = byWeight ? (amt ?? 0) / (f.grams ?? 100) : amt ?? 0
+  const size = sizeOf(f)
+  const units: Unit[] = ['serving', ...(size.g ? (['g', 'oz', 'lb', 'kg'] as Unit[]) : []), ...(size.ml ? (['cup', 'tbsp', 'tsp', 'ml', 'fl oz'] as Unit[]) : [])]
+  const startG = size.g && (f.source === 'usda' || f.source === 'off')
+  const [unit, setUnit] = useState<Unit>(startG ? 'g' : 'serving')
+  const [amt, setAmt] = useState<number | undefined>(startG ? tidy(size.g!) : 1)
+  // how many servings the chosen amount is
+  const toServings = (a: number, u: Unit) => (u === 'serving' ? a : u in MASS ? (a * MASS[u]) / size.g! : (a * VOL[u]) / size.ml!)
+  const mult = toServings(amt ?? 0, unit)
+  const changeUnit = (u: Unit) => {
+    const srv = toServings(amt ?? 0, unit)
+    const next = u === 'serving' ? srv : u in MASS ? (srv * size.g!) / MASS[u] : (srv * size.ml!) / VOL[u]
+    setUnit(u)
+    setAmt(tidy(next) || (u === 'serving' ? 1 : 0))
+  }
+  const step = STEP[unit] ?? 1
   const saved = s.savedFoods.some((x) => x.id === f.id)
   const toggleSave = () => set((x) => ({ ...x, savedFoods: saved ? x.savedFoods.filter((y) => y.id !== f.id) : [...x.savedFoods, f] }))
-  const servingText = byWeight ? `${amt ?? 0} g` : `${amt} × ${f.serving}`
+  const a = amt ?? 0
+  const servingText = unit === 'serving' ? (a === 1 ? f.serving : `${a} × ${f.serving}`) : `${a} ${unitName(unit, a)}`
+  const gramsHint = unit !== 'g' && unit !== 'serving' && size.g && mult > 0 ? `≈ ${Math.round(mult * size.g)} g` : ''
   return (
     <div className="px-3 py-3 bg-card">
       <div className="flex items-start gap-2">
         <button onClick={toggleSave} className={`text-lg leading-none mt-0.5 cursor-pointer ${saved ? 'text-accent' : 'text-zinc-600'}`} aria-label={saved ? 'Unsave food' : 'Save food'}>{saved ? '★' : '☆'}</button>
         <div className="flex-1 min-w-0">
           <div className="text-sm font-semibold leading-tight">{f.name}</div>
-          <div className="text-[11px] text-mute">{f.brand ? `${f.brand} · ` : ''}{f.serving}</div>
-          <div className="text-[11px] text-zinc-300 mt-0.5 num">{macroLine(f, mult || 0)}</div>
+          <div className="text-[11px] text-mute">{f.brand ? `${f.brand} · ` : ''}1 serving = {f.serving}{size.g && !/\bg\b/.test(f.serving) ? ` (${Math.round(size.g)} g)` : ''}</div>
+          <div className="text-[11px] text-zinc-300 mt-0.5 num">{gramsHint && <span className="text-sky">{gramsHint} · </span>}{macroLine(f, mult || 0)}</div>
         </div>
       </div>
       <div className="flex items-center gap-2 mt-2 ml-7">
-        {byWeight ? (
-          <div className="relative w-24"><NumField value={amt} onCommit={setAmt} className="!py-1.5" /><span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-mute">g</span></div>
-        ) : (
-          <div className="flex items-center rounded-lg bg-card2 border border-line">
-            <button className="px-2.5 py-1.5 text-mute cursor-pointer" onClick={() => setAmt(Math.max(0.5, (amt ?? 1) - 0.5))} aria-label="Less">−</button>
-            <span className="text-xs font-bold num w-12 text-center">{amt} srv</span>
-            <button className="px-2.5 py-1.5 text-mute cursor-pointer" onClick={() => setAmt((amt ?? 1) + 0.5)} aria-label="More">+</button>
-          </div>
-        )}
+        <div className="flex items-center rounded-lg bg-card2 border border-line">
+          <button className="px-2.5 py-1.5 text-mute cursor-pointer" onClick={() => setAmt(tidy(Math.max(step, a - step)))} aria-label="Less">−</button>
+          <NumField value={amt} onCommit={setAmt} className="!w-14 !px-1 !py-1 !text-center !text-xs !font-bold !bg-transparent !border-0" />
+          <button className="px-2.5 py-1.5 text-mute cursor-pointer" onClick={() => setAmt(tidy(a + step))} aria-label="More">+</button>
+        </div>
+        <select
+          value={unit}
+          onChange={(e) => changeUnit(e.target.value as Unit)}
+          aria-label="Unit"
+          className="h-8 rounded-lg bg-card2 border border-line px-2 text-xs font-bold text-white cursor-pointer outline-none focus:border-accent"
+        >
+          {units.map((u) => <option key={u} value={u}>{u === 'serving' ? 'servings' : u}</option>)}
+        </select>
         <div className="flex-1" />
-        <button disabled={!mult} onClick={() => onAdd(f, mult, servingText)} className="h-8 px-3 rounded-lg btn-primary text-xs font-bold flex items-center gap-1 active:scale-95 transition disabled:opacity-30 cursor-pointer" aria-label={`Add ${f.name}`}>
+        <button disabled={!mult} onClick={() => onAdd(f, mult, servingText)} className="h-8 px-3 rounded-lg btn-primary text-xs font-bold flex items-center gap-1 active:scale-95 transition disabled:opacity-30 cursor-pointer shrink-0" aria-label={`Add ${f.name}`}>
           <Icon name="plus" size={14} stroke={3} /> Add
         </button>
       </div>

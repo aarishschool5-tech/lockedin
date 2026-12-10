@@ -92,6 +92,7 @@ export interface Food {
   source?: 'builtin' | 'usda' | 'off' | 'custom'
   brand?: string
   grams?: number // grams in one serving, for foods measured by weight
+  ml?: number // millilitres in one serving, for foods measured by volume
 }
 
 export interface DayPlan {

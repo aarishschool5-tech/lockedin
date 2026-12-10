@@ -92,8 +92,18 @@ export default function Home() {
         <Card className="flex flex-col">
           <Label>Streak</Label>
           <div className="flex-1 flex items-center gap-3">
-            <span className="h-12 w-12 rounded-2xl grid place-items-center bg-gradient-to-b from-[#6db6ff]/25 to-[#2563eb]/10 border border-accent/25 text-accent">
-              <Icon name="flame" size={24} stroke={2} />
+            <span className="h-12 w-12 rounded-2xl grid place-items-center bg-gradient-to-b from-orange-500/25 to-red-600/10 border border-orange-400/30">
+              <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden className="animate-flame drop-shadow-[0_0_8px_rgba(251,146,60,.55)]">
+                <defs>
+                  <linearGradient id="fireGrad" x1="0" y1="1" x2="0" y2="0">
+                    <stop offset="0%" stopColor="#ef4444" />
+                    <stop offset="55%" stopColor="#f97316" />
+                    <stop offset="100%" stopColor="#fbbf24" />
+                  </linearGradient>
+                </defs>
+                <path fill="url(#fireGrad)" d="M12 2c.6 3.2 3 5 4.6 7.1C18 11 19 12.8 19 15a7 7 0 1 1-14 0c0-2 .8-3.6 2-4.9.2 1.6 1 2.9 2.4 3.4C8.7 9.4 10.4 5.4 12 2z" />
+                <path fill="#fde68a" d="M12 22a3.2 3.2 0 0 1-3.2-3.2c0-1.6 1.1-2.6 2-3.6.2.9.7 1.5 1.4 1.8.1-1.4.6-2.7 1.6-3.7.4 1.6 1.4 2.4 1.4 4.1A3.2 3.2 0 0 1 12 22z" />
+              </svg>
             </span>
             <div>
               <div className="text-4xl font-black italic num leading-none">{st}</div>
@@ -101,14 +111,16 @@ export default function Home() {
             </div>
           </div>
         </Card>
-        <Card onClick={() => nav.setTab('fuel')} className="flex items-center gap-3">
-          <Ring value={eaten} max={tgt.kcal} size={78} stroke={6}>
-            <span className="text-[11px] font-bold num">{Math.round((eaten / tgt.kcal) * 100)}%</span>
-          </Ring>
-          <div className="min-w-0">
-            <div className="text-xs font-semibold uppercase tracking-[.16em] text-mute">Calories</div>
-            <div className="text-xl font-black num leading-tight">{Math.max(0, Math.round(tgt.kcal - eaten))}</div>
-            <div className="text-[11px] text-mute">left today</div>
+        <Card onClick={() => nav.setTab('fuel')}>
+          <Label>Calories</Label>
+          <div className="flex items-center gap-3">
+            <Ring value={eaten} max={tgt.kcal} size={64} stroke={5} ticks={false}>
+              <span className="text-[11px] font-bold num">{Math.round((eaten / tgt.kcal) * 100)}%</span>
+            </Ring>
+            <div className="min-w-0">
+              <div className="text-4xl font-black italic num leading-none">{Math.abs(Math.round(tgt.kcal - eaten))}</div>
+              <div className="text-xs text-mute">{eaten > tgt.kcal ? 'kcal over' : 'kcal left'}</div>
+            </div>
           </div>
         </Card>
       </div>
