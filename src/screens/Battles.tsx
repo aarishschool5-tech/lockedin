@@ -1,24 +1,17 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../lib/store'
-import { useNav, Card, Btn, ScreenHeader, Label, Avatar, Confetti, Segmented, chartTooltip } from '../components/ui'
+import { useNav, Card, Btn, ScreenHeader, Label, Avatar, Confetti, Segmented, Chips, chartTooltip } from '../components/ui'
+import { globalBoard, type GlobalMetric, type GlobalPlayer } from '../lib/global'
 import { Icon } from '../components/Icon'
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts'
-import { BATTLE_META, battleActive, battleEnd, battleResult, battleScore, battleSeries, daysLeft, exName, sharedLifts } from '../lib/score'
+import { record, BATTLE_META, battleActive, battleEnd, battleResult, battleScore, battleSeries, daysLeft, exName, sharedLifts } from '../lib/score'
 import { battleStatus } from '../lib/actions'
 import { TRASH_TALK, MAIN_LIFTS } from '../lib/data'
 import { pickImage, readImage } from '../lib/image'
 import { fmtDate, todayStr, uid } from '../lib/util'
 import type { Battle, BattleType, State } from '../lib/types'
 
-export function record(s: State, id = s.meId) {
-  const r = { W: 0, L: 0, D: 0 }
-  for (const b of s.battles) {
-    if (b.a !== id && b.b !== id) continue
-    const res = battleResult(s, b, id)
-    if (res) r[res]++
-  }
-  return r
-}
+export { record } from '../lib/score'
 
 export default function Battles() {
   const { s } = useStore()
@@ -28,28 +21,164 @@ export default function Battles() {
   const past = mine.filter((b) => !battleActive(b)).sort((a, b) => (battleEnd(b) > battleEnd(a) ? 1 : -1))
   const r = record(s)
   const total = r.W + r.L + r.D
+  const [view, setView] = useState<'mine' | 'global'>('mine')
   return (
     <div>
       <ScreenHeader title="Battles" right={<Btn size="sm" onClick={() => nav.push({ kind: 'newBattle' })}>+ Challenge</Btn>} />
-      <div className="px-5 pt-5 space-y-6 stagger">
-        <div>
-          <Label>Live ({active.length})</Label>
-          <div className="space-y-2">
-            {active.map((b) => <BattleRow key={b.id} b={b} />)}
-            {!active.length && <Card className="text-center text-sm text-mute">No live battles. Pick a fight.</Card>}
+      <div className="px-5 pt-5">
+        <Segmented value={view} onChange={setView} options={[{ v: 'mine', label: 'My battles' }, { v: 'global', label: 'Global leaderboard' }]} />
+      </div>
+      {view === 'global' ? (
+        <GlobalLeaderboard />
+      ) : (
+        <div className="px-5 pt-5 space-y-6 stagger">
+          <div>
+            <Label>Live ({active.length})</Label>
+            <div className="space-y-2">
+              {active.map((b) => <BattleRow key={b.id} b={b} />)}
+              {!active.length && <Card className="text-center text-sm text-mute">No live battles. Pick a fight.</Card>}
+            </div>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between">
+              <Label>Past results</Label>
+              {total > 0 && <span className="text-xs text-mute -mt-2">Record {r.W}–{r.L}{r.D ? `–${r.D}` : ''}</span>}
+            </div>
+            <div className="space-y-2">
+              {past.map((b) => <BattleRow key={b.id} b={b} />)}
+            </div>
           </div>
         </div>
+      )}
+    </div>
+  )
+}
 
-        <div>
-          <div className="flex items-center justify-between">
-            <Label>Past results</Label>
-            {total > 0 && <span className="text-xs text-mute -mt-2">Record {r.W}–{r.L}{r.D ? `–${r.D}` : ''}</span>}
-          </div>
-          <div className="space-y-2">
-            {past.map((b) => <BattleRow key={b.id} b={b} />)}
-          </div>
+// ---------------- global leaderboard ----------------
+const METRICS: { v: GlobalMetric; label: string; unit: string; blurb: string }[] = [
+  { v: 'score', label: 'Locked-In Score', unit: 'pts', blurb: 'Ranked by this week’s Locked-In Score' },
+  { v: 'strength', label: 'Strongest', unit: 'DOTS', blurb: 'Strength for your body weight (DOTS), so size doesn’t decide it' },
+  { v: 'wins', label: 'Battle wins', unit: 'W', blurb: 'Most battles won, all time' },
+]
+const metricVal = (p: GlobalPlayer, m: GlobalMetric) => (m === 'score' ? p.score : m === 'strength' ? p.dots : p.wins)
+
+function GlobalLeaderboard() {
+  const { s, toast } = useStore()
+  const nav = useNav()
+  const [metric, setMetric] = useState<GlobalMetric>('score')
+  const [shown, setShown] = useState(25)
+  const board = useMemo(() => globalBoard(s, metric), [s, metric])
+  const meIdx = board.findIndex((p) => p.isMe)
+  const me = board[meIdx]
+  const total = board.length
+  const topPct = Math.max(1, Math.ceil(((meIdx + 1) / total) * 100))
+  const meta = METRICS.find((m) => m.v === metric)!
+  const meRef = useRef<HTMLDivElement>(null)
+  const nearMe = meIdx >= shown ? board.slice(Math.max(shown, meIdx - 2), meIdx + 3) : []
+  const open = (p: GlobalPlayer) => {
+    if (p.isMe) nav.push({ kind: 'scoreInfo' })
+    else if (p.isFriend) nav.push({ kind: 'person', id: p.id })
+    else toast(`Friend request sent to ${p.handle}`)
+  }
+  const row = (p: GlobalPlayer, i: number) => (
+    <div
+      key={p.id}
+      ref={p.isMe ? meRef : undefined}
+      role="button"
+      tabIndex={0}
+      onClick={() => open(p)}
+      onKeyDown={(e) => e.key === 'Enter' && open(p)}
+      className={`flex items-center gap-3 px-3 py-2.5 min-h-14 cursor-pointer transition ${p.isMe ? 'bg-accent/[.12]' : 'hover:bg-white/[.04]'}`}
+    >
+      <div className={`w-10 text-right text-sm font-black italic num shrink-0 ${p.isMe ? 'text-accent' : 'text-zinc-500'}`}>{(i + 1).toLocaleString()}</div>
+      <Avatar p={p} size={36} ring={p.isMe} />
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className={`font-bold truncate ${p.isMe ? 'text-white' : ''}`}>{p.name}</span>
+          {p.isFriend && <span className="shrink-0 rounded-full bg-white/[.07] border border-white/10 px-1.5 py-px text-[10px] font-bold text-sky">Friend</span>}
+        </div>
+        <div className="text-xs text-mute truncate">
+          {metric === 'wins' ? `${p.wins}–${p.losses} record` : `${p.handle} · ${p.streak}-day streak`}
         </div>
       </div>
+      <div className="text-right shrink-0">
+        <div className="text-lg font-black italic num leading-none">{metricVal(p, metric).toLocaleString()}</div>
+        {metric === 'score' ? (
+          <div className={`text-[11px] font-bold num mt-0.5 ${p.change > 0 ? 'text-accent' : p.change < 0 ? 'text-zinc-500' : 'text-zinc-600'}`}>
+            {p.change > 0 ? '▲' : p.change < 0 ? '▼' : '–'} {p.change !== 0 ? Math.abs(p.change) : ''}
+          </div>
+        ) : (
+          <div className="text-[11px] text-mute mt-0.5">{meta.unit}</div>
+        )}
+      </div>
+    </div>
+  )
+  const medal = ['from-[#fde68a] to-[#f59e0b]', 'from-[#e5e7eb] to-[#9ca3af]', 'from-[#fdba74] to-[#c2410c]']
+  return (
+    <div className="px-5 pt-5 space-y-5 stagger">
+      <Chips options={METRICS.map((m) => ({ v: m.v, label: m.label }))} value={metric} onChange={(v) => { setMetric(v); setShown(25) }} />
+
+      {/* your rank */}
+      <div className="relative rounded-[28px] surface-hero p-5 overflow-hidden">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-semibold uppercase tracking-[.16em] text-sky/80">Your global rank</span>
+          <span className="text-xs text-sky/70 num">{total.toLocaleString()} players</span>
+        </div>
+        <div className="flex items-end gap-3 mt-2">
+          <div className="text-[64px] leading-[.85] font-black italic num text-gradient">#{(meIdx + 1).toLocaleString()}</div>
+          <div className="pb-1.5">
+            <div className="inline-flex rounded-full bg-accent/20 text-sky px-2.5 py-1 text-xs font-bold">Top {topPct}%</div>
+          </div>
+          <div className="ml-auto text-right pb-1">
+            <div className="text-3xl font-black italic num leading-none">{metricVal(me, metric).toLocaleString()}</div>
+            <div className="text-[11px] text-sky/70 uppercase tracking-wider mt-1">{meta.unit}</div>
+          </div>
+        </div>
+        <div className="text-xs text-sky/70 mt-3">{meta.blurb}.</div>
+        {meIdx >= 3 && (
+          <button
+            onClick={() => { if (meIdx < shown) meRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); else setTimeout(() => meRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50) }}
+            className="mt-3 text-xs font-bold text-accent cursor-pointer"
+          >
+            Jump to me ↓
+          </button>
+        )}
+      </div>
+
+      {/* top 3 */}
+      <div className="grid grid-cols-3 gap-2">
+        {board.slice(0, 3).map((p, i) => (
+          <button key={p.id} onClick={() => open(p)} className={`relative rounded-3xl surface p-3 pt-4 flex flex-col items-center text-center cursor-pointer active:scale-[.97] transition ${i === 0 ? '-mt-1' : 'mt-3'}`}>
+            <span className={`absolute -top-2 h-6 w-6 rounded-full grid place-items-center text-[11px] font-black text-black bg-gradient-to-b ${medal[i]}`}>{i + 1}</span>
+            <Avatar p={p} size={i === 0 ? 52 : 44} ring={p.isMe} />
+            <div className="mt-2 text-sm font-bold truncate w-full">{p.name}</div>
+            <div className="text-xl font-black italic num leading-tight">{metricVal(p, metric).toLocaleString()}</div>
+            <div className="text-[10px] text-mute">{meta.unit}</div>
+          </button>
+        ))}
+      </div>
+
+      {/* the list */}
+      <div className="rounded-3xl surface overflow-hidden divide-y divide-white/[.06]">
+        {board.slice(3, shown).map((p, i) => row(p, i + 3))}
+        {shown < total && (
+          <button onClick={() => setShown((n) => n + 25)} className="w-full py-3 text-sm font-bold text-accent hover:bg-white/[.04] cursor-pointer">
+            Show more
+          </button>
+        )}
+      </div>
+
+      {nearMe.length > 0 && (
+        <div>
+          <Label>Around you</Label>
+          <div className="rounded-3xl surface overflow-hidden divide-y divide-white/[.06]">
+            {nearMe.map((p) => row(p, board.indexOf(p)))}
+          </div>
+        </div>
+      )}
+
+      <p className="text-[11px] text-zinc-500 text-center pb-2">Demo: other players are simulated until accounts are added. Tap a player to add them.</p>
     </div>
   )
 }

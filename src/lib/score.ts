@@ -520,3 +520,14 @@ export function battleResult(s: State, bt: Battle, me: string) {
   if (Math.abs(mine - theirs) < 1e-6) return 'D'
   return mine > theirs ? 'W' : 'L'
 }
+
+/** Win / loss / draw record across finished battles */
+export function record(s: State, id = s.meId) {
+  const r = { W: 0, L: 0, D: 0 }
+  for (const b of s.battles) {
+    if (b.a !== id && b.b !== id) continue
+    const res = battleResult(s, b, id)
+    if (res) r[res]++
+  }
+  return r
+}
