@@ -22,7 +22,11 @@ export function registration() {
   if (!reg) {
     reg =
       'serviceWorker' in navigator && !import.meta.env.DEV
-        ? navigator.serviceWorker.register('./sw.js').catch(() => null)
+        ? navigator.serviceWorker
+            .register('./sw.js')
+            // wait until it's active: iPhone refuses push sign-up on a worker that's still installing
+            .then(() => navigator.serviceWorker.ready)
+            .catch(() => null)
         : Promise.resolve(null)
   }
   return reg

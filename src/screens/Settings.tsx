@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useStore } from '../lib/store'
 import { deleteAccount, sb } from '../lib/cloud'
 import { newVersionAvailable, reloadApp } from '../lib/updates'
@@ -6,7 +6,7 @@ import { splitName } from './Train'
 import { useNav, ScreenHeader, Toggle, Segmented, Btn, Input } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { askPermission, notify, notifyPrefs, permission, type NotifyPrefs } from '../lib/notify'
-import { pushReady, schedulePush } from '../lib/push'
+import { pushError, pushReady, schedulePush, syncPush } from '../lib/push'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -155,6 +155,17 @@ export function Notifications() {
   const upd = (patch: Partial<typeof st>) => set((x) => ({ ...x, settings: { ...x.settings, ...patch } }))
   const setP = (patch: Partial<NotifyPrefs>) => upd({ notify: { ...p, ...patch } })
 
+  const [bg, setBg] = useState<'checking' | 'on' | 'off'>(pushReady() ? 'on' : 'checking')
+  const recheck = async () => {
+    if (mode.kind !== 'account') return
+    setBg('checking')
+    setBg((await syncPush(mode.uid, { on: st.notifications, rest: p.rest, battles: p.battles, streak: p.streak })) ? 'on' : 'off')
+  }
+  useEffect(() => {
+    if (account && perm === 'granted' && st.notifications) void recheck()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [account, perm, st.notifications])
+
   const turnOn = async () => {
     const r = await askPermission()
     setPerm(r)
@@ -178,6 +189,14 @@ export function Notifications() {
           <Row label="Allow notifications" sub="Turn all LockedIn alerts on or off" right={<Toggle on={st.notifications} onChange={(v) => void setMaster(v)} />} />
           <div className="px-4 py-3 text-xs text-mute">{permText}</div>
           {st.notifications && perm === 'default' && <Row label="Allow background alerts" sub="Your browser will ask for permission" onClick={() => void turnOn()} />}
+          {st.notifications && perm === 'granted' && account && (
+            <Row
+              label="Alerts when LockedIn is closed"
+              sub={bg === 'checking' ? 'Checking…' : bg === 'on' ? 'Connected' : `Not connected. ${pushError()} Tap to retry.`}
+              right={<span className={`text-xs font-bold ${bg === 'on' ? 'text-emerald-400' : bg === 'off' ? 'text-bad' : 'text-mute'}`}>{bg === 'on' ? 'On' : bg === 'off' ? 'Off' : ''}</span>}
+              onClick={() => void recheck()}
+            />
+          )}
           {st.notifications && perm === 'granted' && (
             <Row
               label="Send a test notification"

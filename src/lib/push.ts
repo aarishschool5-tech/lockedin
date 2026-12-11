@@ -7,8 +7,16 @@ import { registration, type NotifyKind } from './notify'
 const VAPID_PUBLIC_KEY = 'BCPAOHUh-EpQAU5CQ7Fy02r3cn5GkjODRgGGJCzeJnGTj1XPrdTW3J91biPMfyA7rmbTfYIuSVZ3ipjNhG1Iocw'
 
 let ready = false
+let lastError = ''
 /** true once this device is registered with the server for push */
 export const pushReady = () => ready
+/** why background alerts aren't connected, for Settings */
+export const pushError = () => lastError
+const fail = (msg: string) => {
+  lastError = msg
+  console.warn('push:', msg)
+  return (ready = false)
+}
 
 export const pushSupported = () =>
   !!supabase && typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
@@ -22,20 +30,21 @@ export interface PushPrefs { on: boolean; rest: boolean; battles: boolean; strea
 
 /** Register this device (if notifications are allowed) and save its settings on the server. */
 export async function syncPush(uid: string, prefs: PushPrefs): Promise<boolean> {
-  if (!pushSupported() || Notification.permission !== 'granted') return (ready = false)
+  if (!pushSupported()) return fail("This browser doesn't support background notifications. On iPhone, open LockedIn from its Home Screen icon.")
+  if (Notification.permission !== 'granted') return fail('Notifications are not allowed yet.')
   try {
     const r = await registration()
-    if (!r) return (ready = false)
+    if (!r) return fail("Couldn't start the app's background worker.")
     let sub = await r.pushManager.getSubscription()
     if (!sub) sub = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(VAPID_PUBLIC_KEY) })
     const { error } = await supabase!
       .from('push_subscriptions')
       .upsert({ endpoint: sub.endpoint, user_id: uid, sub: sub.toJSON(), prefs, updated_at: new Date().toISOString() })
-    if (error) console.warn('push register failed', error.message)
-    return (ready = !error)
+    if (error) return fail(`Server: ${error.message}`)
+    lastError = ''
+    return (ready = true)
   } catch (e) {
-    console.warn('push register failed', e)
-    return (ready = false)
+    return fail(`Phone: ${(e as Error)?.message ?? String(e)}`)
   }
 }
 
