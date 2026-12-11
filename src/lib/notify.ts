@@ -18,7 +18,7 @@ export const notifySupported = () => typeof window !== 'undefined' && 'Notificat
 export const permission = (): NotificationPermission | 'unsupported' => (notifySupported() ? Notification.permission : 'unsupported')
 
 let reg: Promise<ServiceWorkerRegistration | null> | null = null
-function registration() {
+export function registration() {
   if (!reg) {
     reg =
       'serviceWorker' in navigator && !import.meta.env.DEV
@@ -32,11 +32,15 @@ export async function askPermission(): Promise<NotificationPermission | 'unsuppo
   if (!notifySupported()) return 'unsupported'
   void registration()
   if (Notification.permission !== 'default') return Notification.permission
+  let r: NotificationPermission
   try {
-    return await Notification.requestPermission()
+    r = await Notification.requestPermission()
   } catch {
-    return Notification.permission
+    r = Notification.permission
   }
+  // lets the app register this device for server push right away
+  if (r === 'granted') window.dispatchEvent(new Event('lockedin:permission'))
+  return r
 }
 
 /** Show a system notification. Returns false if it couldn't be shown (no permission / unsupported). */
@@ -73,6 +77,8 @@ interface Mem {
   leads?: Record<string, 'ahead' | 'behind' | 'tie'>
   /** date of the last streak reminder */
   streakDay?: string
+  /** when the server streak reminder is queued for ('none' if not), so we only re-queue on change */
+  streakPush?: string
 }
 export function readMem(user: string): Mem {
   try {

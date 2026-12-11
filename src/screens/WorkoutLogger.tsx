@@ -7,6 +7,7 @@ import NumField from '../components/NumField'
 import ExercisePicker from '../components/ExercisePicker'
 import { finishWorkout, newExerciseEntry } from '../lib/actions'
 import { notify, wants } from '../lib/notify'
+import { cancelPush, schedulePush } from '../lib/push'
 import { lastSets, exName, computeScore, workoutVolume, detectPRs, allExercises, e1rm } from '../lib/score'
 import { roundW, fromDisp, fmtW, fmtVol, fmtDate } from '../lib/util'
 import type { ActiveWorkout, Workout } from '../lib/types'
@@ -29,7 +30,7 @@ interface Summary {
 }
 
 export default function WorkoutLogger() {
-  const { s, set, toast } = useStore()
+  const { s, set, toast, mode } = useStore()
   const nav = useNav()
   const u = s.settings.unit
   const a = s.activeWorkout
@@ -61,6 +62,13 @@ export default function WorkoutLogger() {
     }, Math.max(0, restEnd - Date.now()))
     return () => window.clearTimeout(t)
   }, [restEnd, restNotify])
+  // and queue it on the server too, because iPhone freezes the app as soon as you switch away
+  const uid = mode.kind === 'account' ? mode.uid : null
+  useEffect(() => {
+    if (!uid) return
+    if (restEnd && restNotify && restEnd > Date.now() + 1500) void schedulePush(uid, { to: uid, kind: 'rest', tag: 'rest', at: restEnd, title: 'Rest over 💪', body: 'Time for your next set.' })
+    else void cancelPush(uid, 'rest')
+  }, [uid, restEnd, restNotify])
 
   if (summary) return <WorkoutSummary sm={summary} onDone={() => { nav.setTab('home') }} />
   if (!a) return <div className="p-6"><Btn onClick={nav.pop}>Back</Btn></div>

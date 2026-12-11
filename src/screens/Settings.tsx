@@ -6,6 +6,7 @@ import { splitName } from './Train'
 import { useNav, ScreenHeader, Toggle, Segmented, Btn, Input } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { askPermission, notify, notifyPrefs, permission, type NotifyPrefs } from '../lib/notify'
+import { pushReady, schedulePush } from '../lib/push'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -145,10 +146,11 @@ const HOURS = [12, 15, 17, 18, 19, 20, 21]
 const hourLabel = (h: number) => `${h % 12 || 12}${h < 12 ? 'am' : 'pm'}`
 
 export function Notifications() {
-  const { s, set, toast } = useStore()
+  const { s, set, toast, mode } = useStore()
   const nav = useNav()
   const st = s.settings
   const p = notifyPrefs(s)
+  const account = mode.kind === 'account'
   const [perm, setPerm] = useState(permission())
   const upd = (patch: Partial<typeof st>) => set((x) => ({ ...x, settings: { ...x.settings, ...patch } }))
   const setP = (patch: Partial<NotifyPrefs>) => upd({ notify: { ...p, ...patch } })
@@ -163,7 +165,7 @@ export function Notifications() {
     if (v && perm === 'default') await turnOn()
   }
   const permText =
-    perm === 'granted' ? 'Allowed. Alerts arrive even when the app is in the background.'
+    perm === 'granted' ? (account ? 'Allowed. Alerts arrive even when LockedIn is closed.' : 'Allowed. Alerts arrive while LockedIn is open or in the background. Sign in to get them when it is closed.')
       : perm === 'denied' ? "Blocked by your browser. You'll still see alerts inside the app. To get them in the background, allow notifications for this site in your browser or phone settings."
         : perm === 'unsupported' ? "This browser can't show notifications. On iPhone, add LockedIn to your Home Screen first (Share → Add to Home Screen), then open it from there."
           : 'Not allowed yet. You will only see alerts while the app is open.'
@@ -177,7 +179,16 @@ export function Notifications() {
           <div className="px-4 py-3 text-xs text-mute">{permText}</div>
           {st.notifications && perm === 'default' && <Row label="Allow background alerts" sub="Your browser will ask for permission" onClick={() => void turnOn()} />}
           {st.notifications && perm === 'granted' && (
-            <Row label="Send a test notification" onClick={() => void notify('LockedIn', 'Notifications are working 🔒', 'test').then((ok) => toast(ok ? 'Sent' : "Couldn't send. Check your browser settings."))} />
+            <Row
+              label="Send a test notification"
+              sub={account && pushReady() ? 'Arrives in 10 seconds. Lock your phone or switch apps to check it works when LockedIn is closed.' : undefined}
+              onClick={() => {
+                if (mode.kind === 'account' && pushReady()) {
+                  void schedulePush(mode.uid, { to: mode.uid, kind: 'rest', tag: 'test', at: Date.now() + 10_000, title: 'LockedIn', body: 'Notifications are working 🔒' })
+                  toast('Test coming in 10 seconds')
+                } else void notify('LockedIn', 'Notifications are working 🔒', 'test').then((ok) => toast(ok ? 'Sent' : "Couldn't send. Check your browser settings."))
+              }}
+            />
           )}
         </Section>
 
@@ -195,7 +206,7 @@ export function Notifications() {
           </Section>
         </div>
 
-        <div className="px-1 text-xs text-mute leading-relaxed">Alerts are sent by the app on this device, so they need LockedIn to have been opened recently. If your phone fully closes the app, reminders wait until you open it again.</div>
+        <div className="px-1 text-xs text-mute leading-relaxed">On iPhone, notifications only work when LockedIn is opened from its Home Screen icon.</div>
       </div>
     </div>
   )
