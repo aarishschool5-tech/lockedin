@@ -53,7 +53,7 @@ export default function Fuel() {
           <div className="flex-1 space-y-2.5">
             {[
               ['Protein', tot.p, tgt.protein, '#4da3ff'],
-              ['Carbs', tot.c, tgt.carbs, '#9dd0ff'],
+              ['Carbs', tot.c, tgt.carbs, '#ff7a7a'],
               ['Fat', tot.f, tgt.fat, '#2563eb'],
             ].map(([l, v, m, c]) => (
               <div key={l as string}>
@@ -87,7 +87,7 @@ export default function Fuel() {
                   {([
                     ['Calories', Math.round(mt.kcal), '', 'text-white'],
                     ['Protein', Math.round(mt.p), 'g', 'text-[#4da3ff]'],
-                    ['Carbs', Math.round(mt.c), 'g', 'text-[#9dd0ff]'],
+                    ['Carbs', Math.round(mt.c), 'g', 'text-[#ff7a7a]'],
                     ['Fat', Math.round(mt.f), 'g', 'text-[#6f9dff]'],
                   ] as const).map(([l, v, u, col]) => (
                     <div key={l} className="rounded-xl bg-white/[.04] border border-white/[.06] px-2 py-2 text-center">
