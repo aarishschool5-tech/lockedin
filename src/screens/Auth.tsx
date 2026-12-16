@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import App from '../App'
 import { StoreProvider, DEMO_KEY, ONBOARD_BODY_KEY, type Mode } from '../lib/store'
-import { cachedState, cloudEnabled, createProfile, loadAccount, sb, usernameFree } from '../lib/cloud'
+import { authRedirectError, cachedState, cloudEnabled, createProfile, loadAccount, sb, usernameFree } from '../lib/cloud'
 import type { State } from '../lib/types'
 import { Avatar, Btn, Input, Label } from '../components/ui'
 import { Icon } from '../components/Icon'
@@ -13,6 +13,15 @@ import { PhotoCropper } from '../components/PhotoCropper'
 const MODE_KEY = 'lockedin.mode'
 const COLORS = ['#4da3ff', '#60a5fa', '#22d3ee', '#34d399', '#a78bfa', '#f472b6', '#fb923c', '#facc15']
 const redirectTo = () => window.location.origin + window.location.pathname
+
+/** Turns sign-in errors from Supabase or Google into something a person can act on */
+function friendlyAuthError(m: string) {
+  if (/signups? not allowed|signup.*disabled/i.test(m)) return "New accounts are switched off right now. Ask the LockedIn team to turn sign-ups back on."
+  if (/provider is not enabled|unsupported provider/i.test(m)) return 'Google sign-in is not switched on yet. Use email for now.'
+  if (/access_denied|access denied/i.test(m)) return 'Google sign-in was cancelled or blocked. Try again, or use email.'
+  if (/database error saving new user/i.test(m)) return 'Could not create your account (server error). Try again in a minute, or use email.'
+  return m
+}
 
 /** Phone-sized frame used by the screens shown before the app opens */
 function Frame({ children }: { children: ReactNode }) {
@@ -127,9 +136,22 @@ function AccountApp({ session }: { session: Session }) {
 // ======================================================================
 function Welcome({ onDemo }: { onDemo: () => void }) {
   const [view, setView] = useState<'home' | 'signup' | 'login' | 'forgot'>('home')
+  const [googleBusy, setGoogleBusy] = useState(false)
+  const [googleErr, setGoogleErr] = useState<string | null>(authRedirectError ? friendlyAuthError(authRedirectError) : null)
   if (view !== 'home') return <EmailAuth view={view} setView={setView} />
   const google = async () => {
-    await sb().auth.signInWithOAuth({ provider: 'google', options: { redirectTo: redirectTo() } })
+    if (googleBusy) return
+    setGoogleBusy(true)
+    setGoogleErr(null)
+    const r = await sb().auth.signInWithOAuth({
+      provider: 'google',
+      // always show Google's account chooser, so any Gmail account can be picked (not just the one the browser is signed in to)
+      options: { redirectTo: redirectTo(), queryParams: { prompt: 'select_account' } },
+    })
+    if (r.error) {
+      setGoogleErr(friendlyAuthError(r.error.message))
+      setGoogleBusy(false)
+    }
   }
   return (
     <Frame>
@@ -145,8 +167,9 @@ function Welcome({ onDemo }: { onDemo: () => void }) {
         </div>
         <div className="space-y-3 stagger">
           <button onClick={() => void google()} className="w-full min-h-14 rounded-2xl bg-white text-black font-bold flex items-center justify-center gap-3 active:scale-[.98] transition cursor-pointer">
-            <GoogleG /> Continue with Google
+            <GoogleG /> {googleBusy ? 'Opening Google…' : 'Continue with Google'}
           </button>
+          {googleErr && <div className="text-sm rounded-2xl px-4 py-3 bg-bad/10 text-bad">{googleErr}</div>}
           <Btn size="lg" className="w-full" onClick={() => setView('signup')}>Create account with email</Btn>
           <Btn size="lg" variant="dark" className="w-full" onClick={() => setView('login')}>I already have an account</Btn>
           <button onClick={onDemo} className="w-full py-3 text-sm text-mute hover:text-white cursor-pointer">Just looking? <span className="text-accent font-bold">Try the demo</span></button>
@@ -185,7 +208,7 @@ function EmailAuth({ view, setView }: { view: 'signup' | 'login' | 'forgot'; set
       }
     } catch (e) {
       const m = (e as Error).message
-      setMsg({ ok: false, text: /invalid login/i.test(m) ? 'Wrong email or password.' : /not confirmed/i.test(m) ? 'Confirm your email first (check your inbox).' : m })
+      setMsg({ ok: false, text: /invalid login/i.test(m) ? 'Wrong email or password.' : /not confirmed/i.test(m) ? 'Confirm your email first (check your inbox).' : friendlyAuthError(m) })
     } finally {
       setBusy(false)
     }
