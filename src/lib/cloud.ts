@@ -8,6 +8,20 @@ const URL = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
 
 export const cloudEnabled = !!(URL && KEY)
+
+/** If a sign-in redirect (Google, email link) came back with an error, read it before the client tidies the URL. */
+function readAuthRedirectError(): string | null {
+  if (typeof window === 'undefined') return null
+  const params = new URLSearchParams(window.location.search)
+  const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''))
+  const err = hash.get('error') ?? params.get('error')
+  if (!err) return null
+  const desc = hash.get('error_description') ?? params.get('error_description') ?? err
+  // remove the error from the address bar so a refresh doesn't show it again
+  window.history.replaceState(null, '', window.location.pathname)
+  return desc.replace(/\+/g, ' ')
+}
+export const authRedirectError = readAuthRedirectError()
 export const supabase: SupabaseClient | null = cloudEnabled ? createClient(URL!, KEY!, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } }) : null
 export const sb = () => {
   if (!supabase) throw new Error('Accounts are not set up')
